@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 
 from agent_memory.config import load_config, resolve_root
@@ -19,7 +20,19 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("context")
     c.add_argument("--cwd", default=".")
     c.add_argument("--hook", action="store_true", help="wrap as SessionStart hook JSON")
+    g = sub.add_parser("guard", help="check the vault is safe (not in the repo, no public remote)")
+    g.add_argument("--pre-push", nargs=2, metavar=("REMOTE", "URL"), help="git pre-push mode")
     args = ap.parse_args(argv)
+    if args.cmd == "guard":
+        from agent_memory.guard import check_push_url, check_vault
+        cfg = load_config(resolve_root(args.root))
+        problems = check_vault(cfg.root, cfg.allowed_remotes)
+        if args.pre_push:
+            problems += [p for p in check_push_url(args.pre_push[1], cfg.allowed_remotes)
+                         if p not in problems]
+        for p in problems:
+            print(p, file=sys.stderr)
+        return 1 if problems else 0
     gold = load_config(resolve_root(args.root)).root / "gold"
     if args.cmd == "recall":
         from agent_memory.recall import recall
