@@ -212,3 +212,31 @@ def test_cli_run_returnsPipelineExitCode(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "run_pipeline", lambda r: seen.append(r) or 7)
     assert main(["--root", str(tmp_path), "run"]) == 7
     assert seen == [tmp_path.resolve()]
+
+
+def test_readBeforeInit_createsNothing_thenInitWorks(tmp_path, monkeypatch, capsys):
+    default = tmp_path / "home" / ".agent-memory"
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "home").mkdir()
+    assert main(["recall", "x"]) == 0
+    assert main(["context"]) == 0
+    assert not default.exists()
+    assert main(["init"]) == 0
+    assert (default / "config.toml").is_file()
+
+
+def test_init_acceptsRootWithOnlyUsageLog(tmp_path):
+    root = tmp_path / "v"
+    (root / ".state").mkdir(parents=True)
+    (root / ".state" / "usage.jsonl").write_text("{}\n")
+    init_vault(root)
+    assert (root / "config.toml").is_file()
+
+
+def test_init_refusesStateWithOtherFiles(tmp_path):
+    root = tmp_path / "v"
+    (root / ".state").mkdir(parents=True)
+    (root / ".state" / "usage.jsonl").write_text("{}\n")
+    (root / ".state" / "other").write_text("x")
+    with pytest.raises(InitError, match="not empty"):
+        init_vault(root)

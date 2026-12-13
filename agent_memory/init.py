@@ -70,6 +70,15 @@ def _is_vault(root: Path) -> bool:
     return (root / "config.toml").is_file() and (root / "gold" / "index.md").is_file()
 
 
+def _has_content(root: Path) -> bool:
+    """True if root holds anything but an early `.state/usage.jsonl` (written by a read before init)."""
+    for p in root.iterdir():
+        if p.name == ".state" and p.is_dir() and {c.name for c in p.iterdir()} <= {"usage.jsonl"}:
+            continue
+        return True
+    return False
+
+
 def init_vault(root: Path, harness: str = "claude") -> list[str]:
     """Create the vault at root. Return warnings. Raise InitError if it is unsafe or not empty."""
     if harness not in PRESETS:
@@ -95,7 +104,7 @@ def init_vault(root: Path, harness: str = "claude") -> list[str]:
     problems = check_vault(root, [])
     if problems:
         raise InitError("The vault path is not safe:\n" + "\n".join(f"- {p}" for p in problems))
-    if root.exists() and (not root.is_dir() or any(root.iterdir())):
+    if root.exists() and (not root.is_dir() or _has_content(root)):
         raise InitError(f"{root} is not empty and is not a vault. "
                         "Choose an empty or new folder with `pkm --root`.")
     root.mkdir(parents=True, exist_ok=True)

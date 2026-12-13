@@ -144,6 +144,8 @@ def render(notes: list[Note], max_chars: int) -> str:
 
 def log_usage(root: Path, **fields) -> None:
     """Best-effort usage log. A read-only or sandboxed vault must not break recall."""
+    if not (root / "config.toml").is_file():
+        return  # not a vault yet: never create files before `pkm init`
     rec = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
            "harness": os.environ.get("PKM_HARNESS", "unknown"), **fields}
     try:

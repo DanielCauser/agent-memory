@@ -58,6 +58,7 @@ def test_recall_noMatch_emptyString(tmp_path):
 def test_recall_logsUsage(tmp_path, monkeypatch):
     gold = tmp_path / "gold"
     note(gold, "info/a.md", "A", category="info", triggers="[foo]")
+    (tmp_path / "config.toml").write_text("")
     monkeypatch.setenv("PKM_HARNESS", "claude")
     recall("foo", gold)
     monkeypatch.delenv("PKM_HARNESS")
@@ -122,3 +123,10 @@ def test_recall_tiesNewestFirst(tmp_path):
     out = recall("foo", gold)
     order = [out.index(t) for t in ("Ddd", "Bbb", "Aaa", "Ccc")]
     assert order == sorted(order)
+
+
+def test_recall_noConfig_logsNothing(tmp_path):
+    gold = tmp_path / "gold"
+    note(gold, "info/a.md", "A", category="info", triggers="[foo]")
+    recall("foo", gold)
+    assert not (tmp_path / ".state").exists()
