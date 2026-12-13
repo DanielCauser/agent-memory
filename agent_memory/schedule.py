@@ -28,7 +28,7 @@ def _log(root: Path, name: str) -> Path:
 
 
 def parse_at(at: str) -> tuple[int, int]:
-    m = re.fullmatch(r"(\d{2}):(\d{2})", at)
+    m = re.fullmatch(r"([0-9]{2}):([0-9]{2})", at)
     if not m or int(m[1]) > 23 or int(m[2]) > 59:
         raise ScheduleError(f"Bad time '{at}'. Use HH:MM from 00:00 to 23:59, for example 07:30.")
     return int(m[1]), int(m[2])
@@ -73,7 +73,7 @@ def _backend(platform: str, run) -> str:
     if platform == "darwin":
         return "launchd"
     if platform.startswith("linux"):
-        ok = run(["systemctl", "--user", "show-environment"], capture_output=True, text=True)
+        ok = _sh(run, "systemctl", "--user", "show-environment")
         return "systemd" if ok.returncode == 0 else "cron"
     raise ScheduleError("Not supported on this system.")
 
@@ -86,20 +86,33 @@ def _check_vault(root: Path) -> None:
 
 
 def _sh(run, *cmd: str, **kw) -> subprocess.CompletedProcess:
-    return run(list(cmd), capture_output=True, text=True, **kw)
+    try:
+        return run(list(cmd), capture_output=True, text=True, **kw)
+    except OSError:  # binary missing or not runnable
+        return subprocess.CompletedProcess(list(cmd), 127, "", f"{cmd[0]} not found")
 
 
-def _crontab(run) -> list[str]:
+def _need(r: subprocess.CompletedProcess, name: str, hint: str) -> None:
+    if r.returncode == 127 and "not found" in (r.stderr or ""):
+        raise ScheduleError(f"{name} not found. {hint}")
+
+
+def _crontab(run) -> tuple[list[str], bool]:
+    """Return (lines without our tag, whether our tagged line was present)."""
     r = _sh(run, "crontab", "-l")
+    _need(r, "crontab", "Install cron or use systemd.")
     if r.returncode != 0:
-        if "no crontab" in (r.stderr or "").lower():
-            return []
+        if (r.stderr or "").strip().startswith("no crontab for"):
+            return [], False
         raise ScheduleError(f"Cannot read the crontab: {(r.stderr or '').strip()}")
-    return [x for x in r.stdout.splitlines() if not x.rstrip().endswith(TAG)]
+    lines = r.stdout.splitlines()
+    kept = [x for x in lines if not x.rstrip().endswith(TAG)]
+    return kept, len(kept) != len(lines)
 
 
 def _write_crontab(run, lines: list[str]) -> None:
     r = _sh(run, "crontab", "-", input="".join(x + "\n" for x in lines))
+    _need(r, "crontab", "Install cron or use systemd.")
     if r.returncode != 0:
         raise ScheduleError(f"Cannot write the crontab: {(r.stderr or '').strip()}")
 
@@ -117,10 +130,10 @@ def install(root: Path, at: str = "07:30", run=subprocess.run, *,
     hhmm = f"{when[0]:02d}:{when[1]:02d}"
     if backend == "launchd":
         plist = hm / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+        target = f"gui/{os.getuid()}"
+        _need(_sh(run, "launchctl", "bootout", f"{target}/{LABEL}"), "launchctl", "Use macOS.")
         plist.parent.mkdir(parents=True, exist_ok=True)
         plist.write_bytes(render_launchd(pkm, root, when))
-        target = f"gui/{os.getuid()}"
-        _sh(run, "launchctl", "bootout", f"{target}/{LABEL}")
         r = _sh(run, "launchctl", "bootstrap", target, str(plist))
         if r.returncode != 0:
             raise ScheduleError(f"launchctl bootstrap failed: {(r.stderr or '').strip()}")
@@ -133,11 +146,13 @@ def install(root: Path, at: str = "07:30", run=subprocess.run, *,
         (d / f"{UNIT}.timer").write_text(timer)
         for cmd in (("daemon-reload",), ("enable", "--now", f"{UNIT}.timer")):
             r = _sh(run, "systemctl", "--user", *cmd)
+            _need(r, "systemctl", "Install systemd or use cron.")
             if r.returncode != 0:
                 raise ScheduleError(f"systemctl {cmd[0]} failed: {(r.stderr or '').strip()}")
         return (f"Scheduled daily at {hhmm} with a systemd user timer. "
                 f"Log: run `journalctl --user -u {UNIT}.service`.")
-    _write_crontab(run, [*_crontab(run), render_cron(pkm, root, when)])
+    kept, _ = _crontab(run)
+    _write_crontab(run, [*kept, render_cron(pkm, root, when)])
     return f"Scheduled daily at {hhmm} with cron. Log: {_log(root, 'cron.log')}"
 
 
@@ -153,7 +168,9 @@ def remove(run=subprocess.run, *, home: Path | None = None, platform: str | None
             (hm / ".config" / "systemd" / "user" / f"{UNIT}.{ext}").unlink(missing_ok=True)
         _sh(run, "systemctl", "--user", "daemon-reload")
     else:
-        _write_crontab(run, _crontab(run))
+        kept, found = _crontab(run)
+        if found:
+            _write_crontab(run, kept)
     return f"Schedule removed ({backend})."
 
 
@@ -176,7 +193,9 @@ def status(run=subprocess.run, *, home: Path | None = None, platform: str | None
         r = _sh(run, "systemctl", "--user", "is-enabled", f"{UNIT}.timer")
         return (f"Schedule: installed (systemd), daily at {m[1] if m else '?'}, "
                 f"{'enabled' if r.returncode == 0 else 'not enabled'}.")
-    mine = [x for x in (_sh(run, "crontab", "-l").stdout or "").splitlines() if x.rstrip().endswith(TAG)]
+    r = _sh(run, "crontab", "-l")
+    _need(r, "crontab", "Install cron or use systemd.")
+    mine = [x for x in (r.stdout or "").splitlines() if x.rstrip().endswith(TAG)]
     if not mine:
         return "Schedule: not installed (cron)."
     f = mine[0].split()

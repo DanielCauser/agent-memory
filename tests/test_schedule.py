@@ -1,3 +1,4 @@
+import os
 import plistlib
 import shlex
 import subprocess
@@ -25,11 +26,16 @@ def _env(monkeypatch, tmp_path_factory):
 
 
 class FakeRun:
-    def __init__(self, fail=(), crontab=""):
+    def __init__(self, fail=(), crontab="", missing=(), crontab_err=None):
         self.calls, self.fail, self.crontab, self.written = [], fail, crontab, None
+        self.missing, self.crontab_err = missing, crontab_err
 
     def __call__(self, cmd, **kw):
         self.calls.append(cmd)
+        if cmd[0] in self.missing:
+            raise FileNotFoundError(cmd[0])
+        if cmd[:2] == ["crontab", "-l"] and self.crontab_err:
+            return subprocess.CompletedProcess(cmd, 1, "", self.crontab_err)
         if cmd[:2] == ["crontab", "-l"]:
             if not self.crontab:
                 return subprocess.CompletedProcess(cmd, 1, "", "no crontab for x")
@@ -75,7 +81,7 @@ def test_cron_quotesPaths(tmp_path):
     body = line[len("30 7 * * * "):-len(" # agent-memory")]
     toks = shlex.split(body)
     assert toks[:4] == ["/opt/my bin/pkm", "--root", str(root), "run"]
-    assert toks[-3:] == [">>", str(root / ".state/logs/cron.log"), "2>&1"] or toks[-1] == "2>&1"
+    assert toks[4:] == [">>", str(root / ".state/logs/cron.log"), "2>&1"]
 
 
 def test_installDarwin(vault, tmp_path):
@@ -161,3 +167,67 @@ def test_upstreamRemote_refused(vault, tmp_path):
 def test_unsupportedPlatform(vault, tmp_path):
     with pytest.raises(ScheduleError, match="Not supported on this system."):
         install(vault, run=FakeRun(), home=tmp_path / "h", platform="win32")
+
+
+def test_systemctlMissing_fallsBackToCron(vault, tmp_path):
+    run = FakeRun(missing=("systemctl",))
+    msg = install(vault, run=run, home=tmp_path / "h", platform="linux")
+    assert "cron" in msg and "# agent-memory" in run.crontab
+
+
+def test_crontabMissing_raisesWritesNothing(vault, tmp_path):
+    run = FakeRun(missing=("systemctl", "crontab"))
+    with pytest.raises(ScheduleError, match="crontab not found"):
+        install(vault, run=run, home=tmp_path / "h", platform="linux")
+    assert run.written is None and ["crontab", "-"] not in run.calls
+
+
+def test_launchctlMissing_raises(vault, tmp_path):
+    with pytest.raises(ScheduleError, match="launchctl not found"):
+        install(vault, run=FakeRun(missing=("launchctl",)), home=tmp_path / "h", platform="darwin")
+
+
+def test_cliMissingBinary_exit1(vault, capsys, monkeypatch):
+    def boom(cmd, **kw):
+        raise FileNotFoundError(cmd[0])
+    monkeypatch.setattr(schedule.install, "__defaults__", ("07:30", boom))  # default run=
+    monkeypatch.setattr(schedule.sys, "platform", "darwin")
+    assert main(["--root", str(vault), "schedule", "install"]) == 1
+    assert "launchctl not found" in capsys.readouterr().err
+
+
+def test_cronReadFailure_neverWrites(vault, tmp_path):
+    run = FakeRun(fail=("show-environment",), crontab_err="permission denied")
+    with pytest.raises(ScheduleError):
+        install(vault, run=run, home=tmp_path / "h", platform="linux")
+    assert not any(c[:2] == ["crontab", "-"] for c in run.calls)
+
+
+def test_removeCron_noCrontab_skipsWrite(tmp_path):
+    run = FakeRun(fail=("show-environment",))
+    remove(run=run, home=tmp_path / "h", platform="linux")
+    assert not any(c[:2] == ["crontab", "-"] for c in run.calls)
+
+
+def test_quotingSpecialChars(tmp_path):
+    root = tmp_path / "it's \"q\" 50% $HOME"
+    pkm = "/opt/p'k\"m/pkm"
+    svc, _ = render_systemd(pkm, root, (7, 30))
+    line = [x for x in svc.splitlines() if x.startswith("ExecStart=")][0]
+    sd_root = str(root).replace('"', '\\"').replace("%", "%%").replace("$", "$$")
+    assert line == f'ExecStart="/opt/p\'k\\"m/pkm" "--root" "{sd_root}" "run"'
+    cron = render_cron(pkm, root, (7, 30))
+    assert "\\%" in cron and "50%" not in cron.replace("\\%", "")
+    cmd = cron[len("30 7 * * * "):-len(" # agent-memory")].replace("\\%", "%")
+    assert shlex.split(cmd)[:4] == [pkm, "--root", str(root), "run"]
+
+
+def test_pathCaptured(monkeypatch, tmp_path):
+    monkeypatch.setenv("PATH", "/x/bin:/y/bin")
+    d = plistlib.loads(render_launchd("/p", tmp_path, (1, 2)))
+    assert d["EnvironmentVariables"]["PATH"] == os.environ["PATH"] == "/x/bin:/y/bin"
+
+
+def test_arabicIndicDigits_rejected(vault, tmp_path):
+    with pytest.raises(ScheduleError):
+        install(vault, at="٠٧:٣٠", run=FakeRun(), home=tmp_path / "h", platform="darwin")
