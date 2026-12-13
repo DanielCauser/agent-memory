@@ -88,3 +88,14 @@ def test_read_legacyFlatFormAndFilenameSessionId(tmp_path):
     rows = list(codex.read_new(tmp_path / "src", Cursor(tmp_path), FUTURE, 2))
     assert [(r.role, r.text) for r in rows] == [("user", "hi"), ("assistant", "yo")]
     assert rows[0].session_id == "sid"
+
+
+def test_read_nonDictJsonLines_skipped(tmp_path):
+    src = tmp_path / "src"
+    shutil.copytree(FIX, src)
+    f = next(src.rglob("*.jsonl"))
+    with open(f, "a") as fh:
+        fh.write('[1, 2]\n"text"\n42\nnull\n')
+        fh.write('{"timestamp":"2026-10-03T09:00:00.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"thanks"}]}}\n')
+    rows = list(codex.read_new(src, Cursor(tmp_path), FUTURE, 2))
+    assert rows[-1].text == "thanks" and len(rows) == 5

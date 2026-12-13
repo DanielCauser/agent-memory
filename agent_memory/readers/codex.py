@@ -75,6 +75,8 @@ def read_new(source_root: Path, cursor: Cursor, now: float, quiet_hours: int) ->
         cwd = state.get("cwd", "")
         names: dict[str, str] = {}
         for o in objs:
+            if not isinstance(o, dict):
+                continue
             wrapped = isinstance(o.get("payload"), dict)
             p = o["payload"] if wrapped else o
             t = o.get("type") if wrapped else None
