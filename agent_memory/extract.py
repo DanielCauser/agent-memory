@@ -51,6 +51,10 @@ class LMDown(Exception):
     pass
 
 
+class ExtractError(Exception):
+    """The extract command failed (not found, non-zero exit, or no output). The session is retried."""
+
+
 def model_up(url: str) -> bool:
     """True if the model server answers. An empty URL means no health check."""
     if not url:
@@ -117,15 +121,24 @@ def _now() -> str:
 
 
 def _ask(cfg: Config, prompt: str, lm_check: Callable[[], bool]) -> str:
-    cmd = shlex.split(cfg.extract_cmd) + ["--", prompt]
+    argv = shlex.split(cfg.extract_cmd)
+    cmd = argv + ["--", prompt]
     env = {**os.environ, "PKM_BATCH": "1"}
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=CHUNK_TIMEOUT, env=env, stdin=subprocess.DEVNULL)
-        out = p.stdout
+    except FileNotFoundError:
+        raise ExtractError(f"extract command not found: {argv[0] if argv else ''}") from None
     except subprocess.TimeoutExpired:
-        out = ""
-    if not out.strip() and not lm_check():
-        raise LMDown()
+        if not lm_check():
+            raise LMDown() from None
+        return ""
+    out = p.stdout
+    if p.returncode != 0 or not out.strip():
+        if not lm_check():
+            raise LMDown()
+        tail = (p.stderr or "").strip()[-300:]
+        why = f"exit code {p.returncode}" if p.returncode != 0 else "no output"
+        raise ExtractError(f"extract command failed ({why}): {tail}".rstrip(": "))
     return out
 
 
@@ -357,6 +370,10 @@ def extract(root: Path, lm_check: Callable[[], bool] | None = None) -> RunRow:
         attempts[key] = max(attempts.get(key, 1) - 1, 0)  # not the session's fault
         attempts_path.write_text(json.dumps(attempts))
         return finish("skipped", n_sessions, n_messages, "model server went away mid-run")
+    except ExtractError as e:
+        attempts[key] = max(attempts.get(key, 1) - 1, 0)  # a broken command is not the session's fault
+        attempts_path.write_text(json.dumps(attempts))
+        return finish("error", n_sessions, n_messages, str(e))
     status_path.write_text(status_path.read_text().replace("status: IN PROGRESS", "status: COMPLETE"))
     return finish("ok", n_sessions, n_messages)
 

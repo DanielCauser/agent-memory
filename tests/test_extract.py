@@ -256,3 +256,72 @@ def test_cueLines_picksRuleLikeUserMessagesOnly():
     assert "[4] user: that is missing something" in out
     assert "[0]" not in out and "[1]" not in out
     assert all(len(line) <= 420 for line in out.splitlines())
+
+
+def _cmd_script(tmp_path, body):
+    p = tmp_path / "failcmd.py"
+    p.write_text(body)
+    return f"{sys.executable} {p}"
+
+
+def _set_cmd(root, cmd):
+    (root / "config.toml").write_text(f'extract_cmd = "{cmd}"\nmax_chars = 45000\n')
+
+
+def _done(root):
+    cur = root / ".state" / "cursors.json"
+    return json.loads(cur.read_text()).get("extract", {}).get("done", {}) if cur.exists() else {}
+
+
+@pytest.mark.parametrize("body", [
+    "import sys\nsys.stderr.write('not logged in')\nsys.exit(3)\n",
+    "pass\n",
+])
+def test_extract_failingCommand_errorAndSessionRetried(pkm_root, monkeypatch, tmp_path, body):
+    fake = setup(pkm_root, monkeypatch, tmp_path)
+    make_session(pkm_root, "s1")
+    reply(fake, "s1", good())
+    _set_cmd(pkm_root, _cmd_script(tmp_path, body))
+    row = extract(pkm_root, lm_check=up)
+    assert row.status == "error"
+    if "exit(3)" in body:
+        assert "3" in row.error and "not logged in" in row.error
+    assert _done(pkm_root) == {}
+    _set_cmd(pkm_root, FAKE)
+    row = extract(pkm_root, lm_check=up)
+    assert row.status == "ok" and _done(pkm_root) == {"claude:s1": 4}
+    assert len(silver_rows(pkm_root)) == 1
+
+
+def test_extract_commandNotFound_clearMessage(pkm_root, monkeypatch, tmp_path):
+    setup(pkm_root, monkeypatch, tmp_path)
+    make_session(pkm_root, "s1")
+    _set_cmd(pkm_root, "/nonexistent/zzz-extract")
+    row = extract(pkm_root, lm_check=up)
+    assert row.status == "error"
+    assert "extract command not found: /nonexistent/zzz-extract" in row.error
+    assert _done(pkm_root) == {}
+
+
+def test_extract_failureKeepsEarlierSessionsDone(pkm_root, monkeypatch, tmp_path):
+    setup(pkm_root, monkeypatch, tmp_path)
+    make_session(pkm_root, "new", day="2026-11-11")
+    make_session(pkm_root, "old", day="2026-11-10")
+    body = ("import sys\nif 'SESSION: old' in sys.argv[-1]:\n    sys.exit(1)\n"
+            "print('VERDICT: NONE')\n")
+    _set_cmd(pkm_root, _cmd_script(tmp_path, body))
+    row = extract(pkm_root, lm_check=up)
+    assert row.status == "error"
+    assert list(_done(pkm_root)) == ["claude:new"]
+
+
+def test_extract_failingCommandAndHealthDown_stillSkipped(pkm_root, monkeypatch, tmp_path):
+    setup(pkm_root, monkeypatch, tmp_path)
+    make_session(pkm_root, "s1")
+    _set_cmd(pkm_root, _cmd_script(tmp_path, "import sys\nsys.exit(1)\n"))
+    calls_n = []
+    def flip():
+        calls_n.append(1)
+        return len(calls_n) == 1  # up at start, down after the failed call
+    row = extract(pkm_root, lm_check=flip)
+    assert row.status == "skipped"

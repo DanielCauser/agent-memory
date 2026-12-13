@@ -297,3 +297,16 @@ def test_modelHealthUrl_envOverridesConfig(pkm_root, monkeypatch):
     monkeypatch.setenv("PKM_MODEL_HEALTH_URL", "http://env.invalid/v1")
     extract.extract(pkm_root)
     assert seen == ["http://cfg.invalid/v1", "http://env.invalid/v1"]
+
+
+def test_run_extractErrorRow_stopsLaterStages(env, lm_up, monkeypatch):
+    root, fake, mp = env
+    mp.setenv("PKM_MODEL_HEALTH_URL", lm_up)
+    stages = []
+    row = extract.RunRow("t", "extract", "all", "error", 0, 0, "extract command failed (exit code 1)")
+    monkeypatch.setattr(extract, "extract", lambda r: row)
+    monkeypatch.setattr(runner, "_stages", lambda: [
+        ("extract", extract.main), ("merge", lambda: stages.append("merge") or 0)])
+    assert run_pipeline(root) == 1
+    assert stages == []
+    assert rows(root)[-1]["status"] == "error"
