@@ -94,11 +94,10 @@ def test_readme_has_one_mermaid_diagram():
 def test_no_ascii_art(p):
     text = _text(p)
     assert not re.search("[─-╿]", text)
-    outside = "\n".join(body for info, body in _fences(text) if info != "mermaid")
     prose = re.sub(r"^```mermaid$.*?^```$", "", text, flags=re.S | re.M)
     assert not re.search(r"\+-{3,}\+", prose)
     assert not re.search(r"(^|\s)(-->|<--|==>)(\s|$)", prose)
-    assert outside is not None
+    assert not re.search(r"^\s*[+|]\s*-{3,}\s*[+]", prose, re.M)
 
 
 @pytest.mark.parametrize("p", DOCS, ids=lambda p: p.name)
@@ -145,3 +144,24 @@ def test_eval_example_names_a_real_module():
     first = (REPO / "eval" / "recall_cases.example.toml").read_text().splitlines()[0]
     assert "tools." not in first
     assert "python -m agent_memory.eval_recall" in first
+
+
+def test_agent_setup_requires_a_yes_before_pkm_run():
+    text = _text(REPO / "docs" / "AGENT-SETUP.md")
+    assert "Never run `pkm run` without a clear yes." in text
+    assert "Run the first harvest now?" in text
+    assert "Schedule: installed" in text
+
+
+def test_harvesting_does_not_tell_user_to_export_pkm_batch():
+    text = _text(REPO / "docs" / "HARVESTING.md")
+    assert "export PKM_BATCH" not in text
+    assert "set `PKM_BATCH=1` for every model call themselves" in text
+
+
+def test_guard_and_privacy_statements_are_accurate():
+    readme = _text(README)
+    assert "index of your existing notes" in readme
+    assert "never sees transcripts" in readme.lower()
+    assert "Only `pyproject.toml` triggers the guard" in readme
+    assert "cannot override rule 3" in readme

@@ -86,7 +86,7 @@ flowchart LR
 | harvest | Reads new messages from each harness, read-only, into Parquet files under `bronze/`. |
 | extract | Sends each session to a model in chunks. The model returns candidate lessons. They go to `silver/<date>.jsonl`. |
 | projects | Optional. Writes one note per active plan from a JSON registry into `gold/projects/`. |
-| merge | Sends new candidates to a model with the curation rubric. The model edits notes in `gold/`. The script validates every change and commits it. If validation fails, it resets `gold/` and commits nothing. |
+| merge | Sends new candidates, the curation rubric and an index of existing notes to a model. The model edits notes in `gold/`. The script validates every change and commits it. If validation fails, it resets `gold/` and commits nothing. |
 | summary | Appends one status row per run to `.state/runs.jsonl`. |
 
 ### The schedule
@@ -181,13 +181,15 @@ The guard keeps your notes away from this project and from public hosts. It stop
 3. A remote of the vault points at this project.
 4. A remote is on a public host (github.com, gitlab.com, bitbucket.org, codeberg.org) and is not listed in `allowed_remotes`.
 
+`allowed_remotes` cannot override rule 3. Nothing lets a vault push to this project.
+
 To push the vault to a private remote, add the remote yourself. Then list its exact URL in `config.toml`:
 
 ```toml
 allowed_remotes = ["git@example.com:me/my-memory.git"]
 ```
 
-`pkm init` also installs a `pre-push` hook in the vault. It runs `pkm guard` and blocks a push that breaks rule 3 or 4. You can bypass a hook with `git push --no-verify`. The hard guard is in merge, and merge never pushes. Run `pkm guard` to check the vault at any time.
+`pkm init` also installs a `pre-push` hook in the vault. It runs the full `pkm guard`: the vault checks (rules 1 to 4, and git errors) and a check of the push URL. Any problem blocks the push. You can bypass a hook with `git push --no-verify`. The hard guard is in merge, and merge never pushes. Run `pkm guard` to check the vault at any time.
 
 ## Permissions
 
@@ -201,7 +203,7 @@ allowed_remotes = ["git@example.com:me/my-memory.git"]
 - Harvest reads session files. It never changes them.
 - Raw sessions (`bronze/`) and candidates (`silver/`) stay on your machine and out of git.
 - Extract sees full transcripts. Use a model you trust, or a local model.
-- Merge sends only candidate lessons and short snippets (300 characters at most, secret-scanned) to the merge model.
+- Merge sends the merge model candidate lessons and snippets (300 characters at most, secret-scanned), the curation rubric and an index of your existing notes. The model runs in `gold/` and can read every note there. It never sees transcripts.
 - `pkm run` removes `ANTHROPIC_API_KEY` from the environment of its stages, so `claude` uses your logged-in account.
 
 ## Upgrading from a pre-release vault
@@ -215,7 +217,9 @@ pkm --root /path/to/old/vault migrate
 
 The dry run lists the notes to convert and changes nothing. The real run converts the notes and commits the change in the vault repo. Use `git revert` to undo it.
 
-`pkm migrate` lists the code files left in the vault, such as the `tools`, `bin` and `tests` folders, `.venv` and `pyproject.toml`. Remove them yourself. Nothing is deleted automatically. The guard blocks merge until you remove them.
+`pkm migrate` lists the code files left in the vault, such as the `tools`, `bin` and `tests` folders, `.venv` and `pyproject.toml`. Remove all of them yourself, so the vault holds notes only. Nothing is deleted automatically. Only `pyproject.toml` triggers the guard: while it is in the vault, merge is blocked.
+
+`pkm migrate` refuses to run if `gold/` has uncommitted changes, or if the git index has staged changes outside `gold/`. Commit or discard them first.
 
 ## Limits
 

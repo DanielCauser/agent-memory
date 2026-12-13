@@ -18,6 +18,7 @@ Paths below are relative to the vault root. The default vault root is `~/.agent-
 
 - Harvest skips session files changed in the last `quiet_hours` hours (default 2). On the first run it reads only the last `backfill_days` days (default 60).
 - Extract skips sessions with fewer than `min_user_messages` user messages (default 3). It also skips sessions that a pipeline run started.
+- Merge sends 20 candidates per batch, with the rubric and an index of existing notes. The merge model can read `gold/`. It never sees transcripts.
 - Merge handles 20 candidates per batch. It runs at most `max_merge_batches` batches per run (default 2). Other candidates wait for the next run.
 - Projects does nothing unless `projects_registry` in `config.toml` (or `PKM_REGISTRY`) names a file.
 
@@ -77,11 +78,7 @@ Use the Python that runs `pkm`. The first line of the `pkm` script names it (`he
 
 To run all stages, use `pkm run`. There is no `pkm` command for a single stage. Stages are resumable, so you can run them again safely.
 
-Stage runs by hand do not take the lock and do not set `PKM_BATCH=1`. Export `PKM_BATCH=1` first, so harvest marks the sessions that extract and merge create:
-
-```bash
-export PKM_BATCH=1
-```
+A stage run by hand does not take the lock. Extract and merge set `PKM_BATCH=1` for every model call themselves. Their prompts also start with a `PKM_BATCH` line. Harvest uses that line to mark the sessions these calls create, and extract skips them. You do not need to export anything.
 
 ## The lock
 
@@ -99,14 +96,14 @@ Do this only if no `pkm run` is active.
 
 ### Extract is `skipped` because the model server is down
 
-If `model_health_url` in `[extract]` is set (or `PKM_MODEL_HEALTH_URL`), extract checks the URL when the model returns nothing. If the URL does not answer, extract records `skipped` and changes no cursor. The run is not a failure. Start the model server. The next run picks up the same sessions. If you do not use a local server, leave `model_health_url` empty.
+If `model_health_url` in `[extract]` is set (or `PKM_MODEL_HEALTH_URL`), extract checks the URL before any model call, and again when the model returns nothing. If the URL does not answer, extract records `skipped` and changes no cursor. The run is not a failure. Start the model server. The next run picks up the same sessions. If you do not use a local server, leave `model_health_url` empty.
 
 ### The guard fails
 
 `pkm run`, merge, `pkm init` and `pkm schedule install` print the guard problem. Each message starts with a code:
 
 - `inside-package`: the vault is inside the installed code. Choose another path.
-- `inside-checkout`: the vault is inside an agent-memory checkout, or holds the code files. Move the vault, or remove the code files (see "Upgrading from a pre-release vault" in the README).
+- `inside-checkout`: the vault is inside an agent-memory checkout, or holds a `pyproject.toml` named agent-memory. Move the vault, or remove `pyproject.toml` and the other code files (see "Upgrading from a pre-release vault" in the README).
 - `upstream-remote`: a vault remote points at the agent-memory repo. Remove that remote with `git remote remove`.
 - `public-remote`: a vault remote is on a public host. Use a private remote, then list its exact URL in `allowed_remotes` in `config.toml`.
 - `git-error`: git cannot read the remotes. Fix git.
