@@ -27,7 +27,26 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--harness", default="claude", choices=preset_names(),
                    help="preset for the extract and merge commands (default: claude)")
     sub.add_parser("run", help="run the daily pipeline")
+    sc = sub.add_parser("schedule", help="run the daily pipeline on a schedule")
+    ssub = sc.add_subparsers(dest="action", required=True)
+    si = ssub.add_parser("install", help="install the daily job")
+    si.add_argument("--at", default="07:30", metavar="HH:MM", help="time of day (default: 07:30)")
+    ssub.add_parser("remove", help="remove the daily job")
+    ssub.add_parser("status", help="show the daily job")
     args = ap.parse_args(argv)
+    if args.cmd == "schedule":
+        from agent_memory import schedule
+        try:
+            if args.action == "install":
+                print(schedule.install(resolve_root(args.root), args.at))
+            elif args.action == "remove":
+                print(schedule.remove())
+            else:
+                print(schedule.status())
+        except schedule.ScheduleError as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
     if args.cmd == "init":
         from agent_memory.init import InitError, init_vault
         root = resolve_root(args.root)
