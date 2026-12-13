@@ -1,15 +1,13 @@
-# agent-memory settings. PKM_ROOT overrides the data root (default: this repo).
+# agent-memory settings. This file lives in the vault root.
+# The vault is ~/.agent-memory. Set PKM_ROOT or pass `pkm --root` to change it.
+# Top-level keys come first. TOML puts every key after a [table] header inside that table.
 
 # Scope given to sessions whose folder is not in scope_map. "work" notes are always shown;
 # "personal" notes only with `pkm recall --personal`.
 default_scope = "work"
 
-# Extract runs a LOCAL model through a CLI. The prompt is passed after `--`.
-# This example uses pi (https://pi.dev) with LM Studio. Any CLI that prints the reply works.
-extract_cmd = "pi -p --no-session --no-extensions --no-mcp --no-context-files --no-skills --no-approve --thinking off --no-tools"
-
-# Merge runs Claude Code headless. It edits notes inside gold/ only.
-merge_cmd = "claude -p --model sonnet"
+# Git remotes that the vault may push to. Empty means no remote is allowed.
+allowed_remotes = []
 
 # Skip session files modified in the last N hours (they may still be in use).
 quiet_hours = 2
@@ -31,6 +29,19 @@ max_merge_batches = 2
 # Optional: JSON plan registry synced to gold/projects/. Leave empty to skip.
 # Format: {"plans": [{"id": "...", "status": "planned|in-progress|...", "title": "...", "repo": "..."}]}
 projects_registry = ""
+
+# Extract runs a LOCAL model through a CLI. The prompt follows `--`.
+# This example uses pi (https://pi.dev) with LM Studio. Any CLI that prints the reply works.
+[extract]
+cmd = "pi -p --no-session --no-extensions --no-mcp --no-context-files --no-skills --no-approve --thinking off --no-tools"
+# Optional. If set, extract skips the run when this URL does not answer.
+# Env PKM_MODEL_HEALTH_URL overrides it. Leave empty for no check.
+# LM Studio example: "http://localhost:1234/v1/models"
+model_health_url = ""
+
+# Merge runs Claude Code headless. It edits notes inside gold/ only.
+[merge]
+cmd = "claude -p --model sonnet"
 
 # Folder prefix -> "work" | "personal". The longest matching prefix wins.
 # The model never decides scope. "~" is expanded.

@@ -2,7 +2,7 @@
 # Daily pipeline: lock -> harvest -> extract -> projects -> merge -> summary row.
 # A failing stage stops the rest. Extract `skipped` (model server down) is not a failure.
 CODE="$(cd "$(dirname "$0")/.." && pwd)"
-ROOT="${PKM_ROOT:-$CODE}"
+ROOT="${PKM_ROOT:-$HOME/.agent-memory}"
 PY="${PKM_PYTHON:-$CODE/.venv/bin/python}"
 export PKM_ROOT="$ROOT" PKM_BATCH=1
 unset ANTHROPIC_API_KEY

@@ -47,16 +47,16 @@ from agent_memory.secret_scan import scan
 CATEGORIES = {"correction", "preference", "project", "info"}
 SNIPPET_MAX = 300
 CHUNK_TIMEOUT = 900
-LM_URL = "http://localhost:1234/v1/models"  # LM Studio default; override with PKM_MODEL_HEALTH_URL
-
-
 class LMDown(Exception):
     pass
 
 
-def lm_studio_up() -> bool:
+def model_up(url: str) -> bool:
+    """True if the model server answers. An empty URL means no health check."""
+    if not url:
+        return True
     try:
-        urllib.request.urlopen(os.environ.get("PKM_MODEL_HEALTH_URL", LM_URL), timeout=3).read(1)
+        urllib.request.urlopen(url, timeout=3).read(1)
         return True
     except Exception:  # noqa: BLE001
         return False
@@ -263,7 +263,8 @@ def _append_jsonl(path: Path, objs: list[dict]) -> None:
 def extract(root: Path, lm_check: Callable[[], bool] | None = None) -> RunRow:
     root = Path(root)
     cfg = load_config(root)
-    lm_check = lm_check or lm_studio_up
+    health_url = os.environ.get("PKM_MODEL_HEALTH_URL") or cfg.model_health_url
+    lm_check = lm_check or (lambda: model_up(health_url))
     state = root / ".state"
     state.mkdir(parents=True, exist_ok=True)
     status_path = state / "extract-status.md"

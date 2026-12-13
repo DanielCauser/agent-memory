@@ -1,7 +1,8 @@
-bronze/*
-!bronze/.metadata_never_index
+gold/
+bronze/
 silver/
 .state/
+/config.toml
 .venv/
 archive/
 __pycache__/

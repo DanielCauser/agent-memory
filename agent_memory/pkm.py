@@ -6,11 +6,12 @@ import json
 import os
 from pathlib import Path
 
-from agent_memory.config import load_config
+from agent_memory.config import load_config, resolve_root
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="pkm")
+    ap.add_argument("--root", default=None, help="vault root (default: $PKM_ROOT or ~/.agent-memory)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("recall")
     r.add_argument("query")
@@ -19,7 +20,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--cwd", default=".")
     c.add_argument("--hook", action="store_true", help="wrap as SessionStart hook JSON")
     args = ap.parse_args(argv)
-    gold = load_config().root / "gold"
+    gold = load_config(resolve_root(args.root)).root / "gold"
     if args.cmd == "recall":
         from agent_memory.recall import recall
         out = recall(args.query, gold, personal=args.personal)

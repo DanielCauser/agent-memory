@@ -16,16 +16,9 @@ def test_loadConfig_defaultsAndEnvRoot(pkm_root):
     assert cfg.backfill_days == 60
 
 
-def test_gitignore_excludesBronzeSilverState():
+def test_repo_containsNoVaultData():
+    for name in ("gold", "bronze", "silver", "config.toml"):
+        assert not (REPO / name).exists()
     lines = (REPO / ".gitignore").read_text().splitlines()
-    joined = "\n".join(lines)
-    for name in ("bronze", "silver", ".state"):
-        assert name in joined
-
-
-def test_goldIsVaultRoot_noBronzeInside():
-    gold = REPO / "gold"
-    assert gold.is_dir()
-    assert not (gold / "bronze").exists()
-    for sub in ("projects", "corrections", "preferences", "info"):
-        assert (gold / sub).is_dir()
+    for entry in ("gold/", "bronze/", "silver/", ".state/", "/config.toml"):
+        assert entry in lines
