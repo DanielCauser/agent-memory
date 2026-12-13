@@ -1,221 +1,247 @@
 # agent-memory
 
-A shared, cross-project memory for AI coding agents.
+A cross-harness memory helper for AI coding agents.
 
-agent-memory reads your past sessions from several agent tools (Claude Code, pi, GitHub Copilot CLI, opencode). It finds the lasting lessons in them: corrections you gave, preferences you stated, facts about your environment, and the state of active projects. It keeps these lessons as a small, curated folder of Markdown notes. Agents read the notes back through the `pkm` CLI. A rule you teach one agent in one repo then applies in every repo and every tool.
+agent-memory reads your past sessions from several agent tools. It keeps the lasting lessons in one vault of Markdown notes. Every agent reads the same vault back through the `pkm` command.
 
-## Why this project exists
+## Why it exists
 
-Each agent tool has its own memory, and that memory usually stays inside one project. So you give the same correction again and again: "never force-push to main", "use UTC in logs", "put build output in /tmp". Each new session, repo or tool starts from zero.
+Each agent tool has its own memory, and that memory usually stays inside one project. You give the same correction again and again: "never force-push to main", "use UTC in logs". Each new session, repo or tool starts from zero.
 
-agent-memory collects those lessons once, keeps only the ones that apply outside the project they came from, and makes them available to every agent. It runs on your own machine. Your sessions and notes stay on it, except the candidate lessons sent to the merge model (see [Privacy](#privacy)).
+agent-memory collects those lessons once. It keeps only the lessons that apply outside the project they came from. A rule you teach one agent then applies in every repo and every tool.
 
-## How it works
+Everything runs on your own machine, with your own agent CLI. The notes use the Open Knowledge Format (OKF) v0.3, so other tools can read them too.
 
-The pipeline uses a bronze / silver / gold layout. It is designed to run once a day.
+## Supported harnesses
+
+A harness is an agent tool. Harvest reads its session files. Read-back lets the agent recall notes. A preset fills the extract and merge commands in `config.toml`.
+
+| Harness | Harvest | Read-back | Preset |
+|---|---|---|---|
+| Claude Code | yes | SessionStart hook and `pkm recall` | yes |
+| Codex CLI | yes (reader built from public source, not verified on a live install) | instruction file and `pkm recall` | yes (not verified on a live CLI) |
+| opencode | yes | instruction file and `pkm recall` | yes (not verified on a live CLI) |
+| pi | yes | instruction file and `pkm recall` | yes |
+| Copilot CLI | yes | instruction file and `pkm recall` | no |
+
+Copilot CLI has a reader but no preset. To use it for extract or merge, set `cmd` in `config.toml` yourself. `pkm hook` accepts `claude`, `codex`, `opencode` and `pi`. For Copilot CLI, paste the text from `pkm instructions` into its instruction file.
+
+## Quickstart
+
+Install with uv:
+
+```bash
+uv tool install git+https://github.com/DanielCauser/agent-memory
+```
+
+Or install with pipx:
+
+```bash
+pipx install git+https://github.com/DanielCauser/agent-memory
+```
+
+Then set up the vault. Replace `<name>` with `claude`, `codex`, `opencode` or `pi`:
+
+```bash
+pkm init --harness <name>
+pkm schedule install
+pkm instructions
+pkm hook <name>
+pkm doctor
+```
+
+What each command does:
+
+| Command | Result |
+|---|---|
+| `pkm init --harness <name>` | Creates the vault at `~/.agent-memory` with a git repo, `config.toml` and the harness preset. Safe to run again. |
+| `pkm schedule install` | Installs a daily job at 07:30. Use `--at HH:MM` to change the time. |
+| `pkm instructions` | Prints text for your `CLAUDE.md` or `AGENTS.md`. Paste it yourself. |
+| `pkm hook <name>` | Prints the read-back wiring and an allowlist snippet for the harness. Paste it yourself. |
+| `pkm doctor` | Checks the setup. The exit code is non-zero if a check fails. A warning does not fail. |
+
+`pkm` never edits your instruction files or settings. It prints; you paste.
+
+`pkm doctor` warns until the first run finishes. Run `pkm run` once to start the first harvest. The first run can be slow (see [docs/HARVESTING.md](docs/HARVESTING.md)).
+
+## Hand it to your agent
+
+Your agent can do the setup for you. Give it [docs/AGENT-SETUP.md](docs/AGENT-SETUP.md). The guide lists each step, how to verify it, and what the agent must ask you first.
+
+## How harvesting works
+
+The pipeline has a bronze, silver and gold layout. The schedule runs it once a day.
 
 ```mermaid
 flowchart LR
-    H["Agent session stores<br/>Claude Code, pi, Copilot CLI, opencode"] -->|harvest| B["bronze/<br/>Parquet, raw messages"]
-    B -->|"extract (local model)"| S["silver/<br/>JSONL candidates"]
-    S -->|"merge (Claude + rubric)"| G["gold/<br/>curated Markdown notes"]
-    R["Plan registry (optional)"] -->|projects| G
-    G -->|"pkm recall / pkm context"| A["Agents in any repo"]
+    S["Session files<br/>Claude Code, Codex CLI, opencode, pi, Copilot CLI"] -->|harvest| B["bronze/<br/>raw messages"]
+    B -->|"extract (cheap model)"| V["silver/<br/>candidate lessons"]
+    V -->|"merge (stronger model)"| G["gold/<br/>OKF notes, git commit"]
+    P["Plan registry (optional)"] -->|projects| G
+    G -->|"pkm recall, pkm context"| A["Agents in any repo"]
 ```
 
-| Stage | Module | What it does |
-|---|---|---|
-| harvest | `tools/harvest.py`, `tools/readers/` | Reads new messages from each tool's session store, read-only, into Parquet under `bronze/`. A cursor per tool tracks progress. |
-| extract | `tools/extract.py`, `tools/prefilter.py` | Sends each session, in chunks, to a local model. The model returns candidate lessons with evidence. Candidates go to `silver/<date>.jsonl`. |
-| projects | `tools/projects.py` | Optional. Writes one note per active plan from a JSON plan registry to `gold/projects/`. |
-| merge | `tools/merge.py` | Sends new candidates to Claude with `curation-rubric.md`. Claude edits or creates notes in `gold/`. The script validates every change and commits it to git. If validation fails, it resets `gold/` and commits nothing. |
-| summary | `tools/daily_summary.py` | Appends one status row per run to `.state/runs.jsonl`. |
+| Stage | What it does |
+|---|---|
+| harvest | Reads new messages from each harness, read-only, into Parquet files under `bronze/`. |
+| extract | Sends each session to a model in chunks. The model returns candidate lessons. They go to `silver/<date>.jsonl`. |
+| projects | Optional. Writes one note per active plan from a JSON registry into `gold/projects/`. |
+| merge | Sends new candidates to a model with the curation rubric. The model edits notes in `gold/`. The script validates every change and commits it. If validation fails, it resets `gold/` and commits nothing. |
+| summary | Appends one status row per run to `.state/runs.jsonl`. |
+
+### The schedule
+
+`pkm run` is the single entry point. It runs all five stages in order. It runs headless, on your own machine, with your own harness CLI.
+
+`pkm schedule install` calls `pkm run` daily through the system scheduler:
+
+- macOS: a launchd LaunchAgent.
+- Linux: a systemd user timer. If `systemctl --user` does not work, a crontab line.
+
+Use `pkm schedule status` to see the job and `pkm schedule remove` to delete it. Any other scheduler can call `pkm run` too.
+
+### Which model to use
+
+- Extract (bronze to silver): use a cheap or open-weight model. It reads every long transcript, so cost matters most here. A local model through pi or opencode works. A small hosted model works too.
+- Merge (silver to gold): use a stronger model. It decides what is kept, merged or rejected, and it edits your notes.
+
+Edit `[extract] cmd` and `[merge] cmd` in `~/.agent-memory/config.toml` to change the models. The Claude Code preset uses haiku for extract and sonnet for merge.
 
 ### Design rules
 
-- **The script decides, the model advises, files remember.** Each stage is resumable and idempotent. Models never choose scope, never see `.state/`, and never write outside `gold/`.
-- **Secrets never reach a note.** `tools/secret_scan.py` checks every claim, snippet and note. A hit drops the item and logs only the rule name. You can add your own exact strings to `.state/denylist.txt`.
-- **The vault stays small.** The rubric keeps only lessons that apply outside the project they came from. It rejects bug details, ticket status and other project-only facts, and logs a reason for each rejection.
-- **Instruction files are never edited automatically.** Rules that belong in `CLAUDE.md` or `AGENTS.md` go to `.state/promote-proposal.md` for you to review.
-- **The pipeline does not learn from itself.** Model calls run with `PKM_BATCH=1`. Harvest marks those sessions and extract skips them.
+- The script decides, the model advises, files remember. Each stage is resumable.
+- Scope comes from `scope_map` in `config.toml`. The model never decides scope.
+- A secret scan checks every claim, snippet and note. A hit drops the item.
+- Rules that belong in `CLAUDE.md` or `AGENTS.md` go to `.state/promote-proposal.md` for you to review.
+- Model calls run with `PKM_BATCH=1`. Harvest marks those sessions, and extract skips them. The pipeline does not learn from itself.
 
-## The gold vault
+For state files, logs, re-running one stage and troubleshooting, see [docs/HARVESTING.md](docs/HARVESTING.md).
 
-`gold/` is the output that matters. It is an Obsidian-compatible folder of Markdown notes with YAML properties. This repo ships it empty.
+## Note format (OKF v0.3)
 
-| Folder | Contents |
-|---|---|
-| `gold/corrections/` | Times you corrected or pushed back on an agent. |
-| `gold/preferences/` | Stated habits and working style. |
-| `gold/info/` | Lasting facts about your tools and environment. |
-| `gold/projects/` | Notes for active projects. |
-| `gold/_dashboards/` | An Obsidian Bases view of the vault. |
-
-Each note holds the rule, why it exists, and how to apply it. The properties `applies_to` (topic tags) and `triggers` (phrases) drive read-back. See `curation-rubric.md` for the full note format.
+Notes follow the Open Knowledge Format (OKF) v0.3. The vault folder `gold/` is an OKF bundle. Spec, pinned to the version this project uses: [SPEC.md](https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md).
 
 Example note, `gold/corrections/no-force-push.md`:
 
 ```markdown
 ---
-slug: no-force-push
-category: correction
-scope: work
-status: active
-updated: 2026-01-15
-sources: [c-1a2b3c]
+type: Correction
+title: Do not force-push to main
+description: Open a pull request instead of force-pushing to main.
+tags: [git, github]
 applies_to: [git, github]
 triggers: ["force push", "rewrite history"]
+scope: work
+slug: no-force-push
+category: correction
+status: stable
+generated: {by: agent-memory/merge-sonnet, at: "2026-12-01T09:00:00Z"}
+sources: [{id: c-1a2b3c, resource: "silver/2026-12-01.jsonl"}]
 ---
 # Do not force-push to main
 
 Do not force-push to main; open a pull request.
 
 **Why:** a force-push removed a teammate's commits.
+
 **How to apply:** on a shared branch, add a new commit or a revert.
 ```
 
-## Read-back: the `pkm` CLI
+The merge script sets `type`, `slug`, `category` and `generated`. The model does not write them. `gold/index.md` and `gold/log.md` come from the script too.
 
-Agents use two commands:
+`pkm doctor` and the test suite check the bundle with `agent_memory/okf.py`. You can also run the reference validator from the OKF repo. This is from the OKF repo, not verified here:
 
-```bash
-pkm recall "database migrations"     # ranked text search over the notes
-pkm recall "my projects" --personal  # also include personal-scope notes
-pkm context --cwd . --hook           # notes that match the current repo, as SessionStart hook JSON
-```
-
-- `recall` scores notes on triggers, tags, title and body, and returns the top 5. Recency breaks ties.
-- `context` matches the repo name, git toplevel and parent folders against `applies_to`.
-
-## Setup
-
-### Requirements
-
-- macOS or Linux, Python 3.11 or later, git.
-- For extract: a CLI that runs a local model and prints its reply. The default config uses [pi](https://pi.dev) with [LM Studio](https://lmstudio.ai). A model with a 32k-token context works well.
-- For merge: the [Claude Code](https://claude.com/claude-code) CLI (`claude`), logged in.
-
-You can use other CLIs. Set `extract_cmd` and `merge_cmd` in `config.toml`. Extract passes the prompt after `--`. Merge passes the prompt on stdin.
-
-### 1. Install
+From a checkout of the OKF repo, run:
 
 ```bash
-git clone https://github.com/<you>/agent-memory.git
-cd agent-memory
-python3 -m venv .venv
-.venv/bin/pip install duckdb pyyaml pytest
-.venv/bin/python -m pytest -q
-ln -s "$PWD/bin/pkm" ~/.local/bin/pkm
+pip install pyyaml
+python skills/okf-generate/scripts/validate.py ~/.agent-memory/gold
 ```
 
-### 2. Keep your vault private
+Where agent-memory is stricter than the spec:
 
-Your notes are personal data. Before your first run, choose one option:
+- Every concept note has a `type`. The value must match the folder: `corrections` is `Correction`, `preferences` is `Preference`, `info` is `Info`, `projects` is `Project`.
+- Every datetime (`generated.at`, `verified[].at`) is a full ISO 8601 datetime with an offset, such as `Z` or `+01:00`.
+- The root `index.md` is required and has `okf_version`.
 
-- **Option A (recommended):** delete the cloned `.git` folder and run `git init`. Then push only to a **private** remote, or keep the repo local.
-- **Option B:** keep a public fork for code changes, and run the pipeline from a separate private clone.
+Use `pkm verify <slug>` to record that a human reviewed a note.
 
-Merge commits notes to the git repo at the data root, so the data root must be a git repo.
+## Where your memories live
 
-`bronze/`, `silver/` and `.state/` are in `.gitignore`. They hold raw session text and never go into git.
+Your notes live in a vault. The default vault is `~/.agent-memory`. The code and the vault are different folders. The code is the installed tool. The vault is your data.
 
-### 3. Configure
+The tool picks the vault in this order: the `--root` option, the `PKM_ROOT` variable, then `~/.agent-memory`. It never uses the code folder.
 
-Edit `config.toml`. Every key has a comment. The main ones:
+The vault has its own git repo. `pkm init` creates it with no remote. agent-memory never adds a git remote. The vault `.gitignore` tracks only `gold/`, `config.toml` and `.gitignore`. Raw sessions in `bronze/` and candidates in `silver/` stay out of git.
 
-- `extract_cmd` and `merge_cmd`: the model CLIs.
-- `max_chars`: the chunk size for extract. Keep it at about 40% of the local model's context window, in characters.
-- `[scope_map]`: folder prefixes that are `personal`. Notes from those folders are hidden unless you pass `--personal`.
-- `projects_registry`: an optional JSON plan file (format in `tools/projects.py`).
+The guard keeps your notes away from this project and from public hosts. It stops `pkm init`, `pkm run`, merge and `pkm schedule install` in four cases:
 
-Environment variables:
+1. The vault is inside the installed `agent_memory` package.
+2. The vault is inside an agent-memory checkout.
+3. A remote of the vault points at this project.
+4. A remote is on a public host (github.com, gitlab.com, bitbucket.org, codeberg.org) and is not listed in `allowed_remotes`.
 
-| Variable | Purpose |
-|---|---|
-| `PKM_ROOT` | The data root (default: the repo folder). |
-| `PKM_MODEL_HEALTH_URL` | The URL extract checks when the model returns nothing (default: LM Studio, `http://localhost:1234/v1/models`). If it does not answer, extract records `skipped` and the run continues. |
-| `PKM_REGISTRY` | Overrides `projects_registry`. |
-| `PKM_EXTRA_PATH` | Extra PATH entries for the daily script (scheduled jobs get a minimal PATH). |
-| `PKM_HARNESS` | The tool name to log in recall usage. |
+To push the vault to a private remote, add the remote yourself. Then list its exact URL in `config.toml`:
 
-### 4. Run the pipeline
-
-Run it once by hand:
-
-```bash
-tools/daily.sh
-tail -n 1 .state/runs.jsonl
+```toml
+allowed_remotes = ["git@example.com:me/my-memory.git"]
 ```
 
-The first run harvests the last `backfill_days` of sessions. Extract can take a long time on the first run. A killed run resumes where it stopped.
+`pkm init` also installs a `pre-push` hook in the vault. It runs `pkm guard` and blocks a push that breaks rule 3 or 4. You can bypass a hook with `git push --no-verify`. The hard guard is in merge, and merge never pushes. Run `pkm guard` to check the vault at any time.
 
-### 5. Schedule it
+## Permissions
 
-macOS (launchd):
-
-```bash
-sed "s#__REPO__#$PWD#g" tools/launchd/com.example.pkm.daily.plist > ~/Library/LaunchAgents/com.example.pkm.daily.plist
-launchctl load ~/Library/LaunchAgents/com.example.pkm.daily.plist
-```
-
-The template runs at 07:30. Change `StartCalendarInterval` to suit you.
-
-Linux (cron):
-
-```cron
-30 7 * * * /path/to/agent-memory/tools/daily.sh
-```
-
-### 6. Tell your agents to use it
-
-Add `tools/instruction-stub.md` to each tool's global instructions (for example `~/.claude/CLAUDE.md` or `AGENTS.md`). It tells agents to run `pkm recall` before they start work.
-
-To push matching notes into every new Claude Code session, add a SessionStart hook to `~/.claude/settings.json`:
-
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      { "hooks": [ { "type": "command", "command": "pkm context --cwd \"$PWD\" --hook" } ] }
-    ]
-  }
-}
-```
-
-## Quality checks
-
-| Command | Purpose |
-|---|---|
-| `python -m tools.eval_recall` | Scores `pkm recall` on labelled cases in `eval/recall_cases.toml` (hit@k, recall@k, precision@k, MRR). Copy `eval/recall_cases.example.toml` and write cases for your own vault. |
-| `python -m tools.scorecard fixtures` | Runs the real extract model on the session fixtures in `tests/fixtures/sessions/`. Reports found, missed and invented candidates. Use it to compare local models. |
-| `python -m tools.review --since YYYY-MM-DD` | Prints a Markdown report of pipeline runs, candidates, merges and recall usage. |
+- Read-back works in sandboxed harnesses. `pkm recall` and `pkm context` only read the vault. They also try to append to `.state/usage.jsonl`. If the sandbox blocks that write, they carry on without it.
+- Headless merge needs edit rights in `gold/` only. The Claude Code preset allows edits and the tools Read, Write, Edit, Glob and Grep. The Codex preset uses `--sandbox workspace-write`. No preset uses a mode that bypasses permissions. After each batch, merge checks that nothing outside `gold/` changed.
+- To skip the approval prompt for read-back, add the allowlist snippet from `pkm hook <name>` to your harness settings. For Claude Code it allows `Bash(pkm recall:*)` and `Bash(pkm context:*)`.
+- macOS protects `~/Documents`, `~/Desktop`, `~/Downloads` and iCloud folders. A scheduled job can fail there with "Operation not permitted". The default `~/.agent-memory` is not protected. `pkm init` and `pkm doctor` warn if the vault is in a protected folder.
 
 ## Privacy
 
-- Harvest only reads the session stores. It never changes them.
+- Harvest reads session files. It never changes them.
 - Raw sessions (`bronze/`) and candidates (`silver/`) stay on your machine and out of git.
-- Extract uses a local model, so full transcripts stay on your machine.
-- Merge sends candidate lessons and short evidence snippets (300 characters at most, secret-scanned) to Claude.
-- Merge removes `ANTHROPIC_API_KEY` from its environment, so `claude` uses your logged-in account.
+- Extract sees full transcripts. Use a model you trust, or a local model.
+- Merge sends only candidate lessons and short snippets (300 characters at most, secret-scanned) to the merge model.
+- `pkm run` removes `ANTHROPIC_API_KEY` from the environment of its stages, so `claude` uses your logged-in account.
+
+## Upgrading from a pre-release vault
+
+If you used the old clone-and-symlink setup, convert that vault in place:
+
+```bash
+pkm --root /path/to/old/vault migrate --dry-run
+pkm --root /path/to/old/vault migrate
+```
+
+The dry run lists the notes to convert and changes nothing. The real run converts the notes and commits the change in the vault repo. Use `git revert` to undo it.
+
+`pkm migrate` lists the code files left in the vault, such as the `tools`, `bin` and `tests` folders, `.venv` and `pyproject.toml`. Remove them yourself. Nothing is deleted automatically. The guard blocks merge until you remove them.
 
 ## Limits
 
-- The readers depend on each tool's on-disk session format. If a tool changes its format, that reader may need an update. Readers skip lines they cannot parse.
-- The opencode reader copies the database to a temp folder before it reads it.
-- Tested on macOS. Linux should work. Windows is not supported.
+- The Codex reader is built from public source. It is not verified against a live Codex install.
+- The Codex and opencode presets are not verified on a live CLI.
+- The pi merge preset is not verified for reading the prompt from stdin.
+- macOS is tested. Linux is supported. Windows is not supported.
+- Not on PyPI yet. Install from the git URL.
+- Python 3.11 or later and git are required.
 
-## Repository layout
+## Contributing
 
-| Path | Contents |
-|---|---|
-| `bin/pkm` | CLI wrapper. |
-| `config.toml` | Pipeline settings. |
-| `curation-rubric.md` | Rules the merge model follows. |
-| `eval/` | Example recall cases. |
-| `gold/` | The vault (empty in this repo). |
-| `tools/` | Pipeline stages, readers, CLI, prompts and the launchd template. |
-| `tests/` | pytest suite and synthetic fixtures. |
+Clone the repo, create a virtual environment and run the tests:
+
+```bash
+git clone https://github.com/DanielCauser/agent-memory
+cd agent-memory
+python3 -m venv .venv
+.venv/bin/pip install -e ".[test]"
+.venv/bin/python -m pytest -q -m "not slow"
+```
+
+Do not use a checkout as your vault. The guard blocks it.
+
+Quality tools: `python -m agent_memory.eval_recall` scores `pkm recall` on labelled cases (see `eval/recall_cases.example.toml`). `python -m agent_memory.scorecard fixtures` runs your extract model on the session fixtures. `python -m agent_memory.review --since YYYY-MM-DD` prints a report of runs and recall usage.
 
 ## Licence
 
-MIT. See `LICENSE`.
+MIT. See [LICENSE](LICENSE).

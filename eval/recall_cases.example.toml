@@ -1,4 +1,4 @@
-# Example cases for `python -m tools.eval_recall`. All content here is invented.
+# Example cases for `python -m agent_memory.eval_recall`. All content here is invented.
 #
 # Copy this file to eval/recall_cases.toml and write your own cases from your own vault.
 # Each [[case]] has:

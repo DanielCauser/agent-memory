@@ -11,7 +11,8 @@ from agent_memory.config import load_config, resolve_root
 from agent_memory.presets import preset_names
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
+    """The pkm argument parser. Public so tests and docs checks can list the subcommands."""
     ap = argparse.ArgumentParser(prog="pkm")
     ap.add_argument("--root", default=None, help="vault root (default: $PKM_ROOT or ~/.agent-memory)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -43,7 +44,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("instructions", help="print the instruction text for your agent")
     h = sub.add_parser("hook", help="print how to wire read-back into a harness")
     h.add_argument("harness", choices=preset_names())
-    args = ap.parse_args(argv)
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     if args.cmd in ("doctor", "instructions", "hook"):
         from agent_memory import doctor
         if args.cmd == "doctor":
