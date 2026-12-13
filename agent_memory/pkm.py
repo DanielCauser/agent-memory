@@ -38,7 +38,17 @@ def main(argv: list[str] | None = None) -> int:
     vf = sub.add_parser("verify", help="record a human review of a note")
     vf.add_argument("slug")
     vf.add_argument("--as", dest="who", default=None, metavar="ID", help="reviewer id (default: git user.name)")
+    d = sub.add_parser("doctor", help="check the setup")
+    d.add_argument("--json", action="store_true", help="print the checks as JSON")
+    sub.add_parser("instructions", help="print the instruction text for your agent")
+    h = sub.add_parser("hook", help="print how to wire read-back into a harness")
+    h.add_argument("harness", choices=preset_names())
     args = ap.parse_args(argv)
+    if args.cmd in ("doctor", "instructions", "hook"):
+        from agent_memory import doctor
+        if args.cmd == "doctor":
+            return doctor._cmd_doctor(args.root, args.json)
+        return doctor._cmd_instructions() if args.cmd == "instructions" else doctor._cmd_hook(args.harness)
     if args.cmd in ("migrate", "verify"):
         from agent_memory import migrate
         root = resolve_root(args.root)

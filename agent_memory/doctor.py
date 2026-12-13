@@ -1,0 +1,204 @@
+"""`pkm doctor`, `pkm instructions` and `pkm hook`: check the setup and print wiring text."""
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import time
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+from agent_memory import schedule
+from agent_memory.config import load_config, resolve_root
+from agent_memory.guard import check_vault, protected_folder
+from agent_memory.init import _hook_text
+from agent_memory.okf import check_bundle
+from agent_memory.presets import allowlist_snippet, PRESETS
+from agent_memory.resources import data_text
+
+STALE_HOURS = 48
+NOT_VAULT = "Not a vault. Run `pkm init`."
+
+# Seams that the CLI passes to run_checks. Tests replace them.
+_default_run = subprocess.run
+_default_which = shutil.which
+
+
+def _default_home() -> Path | None:
+    return None
+
+
+@dataclass
+class Check:
+    name: str
+    ok: bool
+    detail: str
+    level: str = "error"  # "error" | "warn"
+
+
+def _is_vault(root: Path) -> bool:
+    return (root / "config.toml").is_file() and (root / "gold" / "index.md").is_file()
+
+
+def _first_problems(problems: list[str], n: int = 3) -> str:
+    more = f" (+{len(problems) - n} more)" if len(problems) > n else ""
+    return "; ".join(problems[:n]) + more
+
+
+def _check_git(which) -> Check:
+    found = which("git")
+    return Check("git", bool(found), found or "git is not on PATH. Install git.")
+
+
+def _check_vault_exists(root: Path) -> Check:
+    if _is_vault(root):
+        return Check("vault", True, str(root))
+    return Check("vault", False, f"{NOT_VAULT} Looked for config.toml and gold/index.md in {root}.")
+
+
+def _check_guard(root: Path) -> Check:
+    try:
+        allowed = load_config(root).allowed_remotes
+    except Exception:  # noqa: BLE001  (a malformed config is reported elsewhere)
+        allowed = []
+    problems = check_vault(root, allowed)
+    return Check("guard", not problems, _first_problems(problems, 10) if problems else "vault is safe")
+
+
+def _check_protected(root: Path) -> Check:
+    folder = protected_folder(root)
+    if folder:
+        return Check("protected folder", False,
+                     f"The vault is inside ~/{folder}. macOS can block scheduled runs there.", "warn")
+    return Check("protected folder", True, "vault is not in a protected folder", "warn")
+
+
+def _check_hook(root: Path) -> Check:
+    hook = root / ".git" / "hooks" / "pre-push"
+    if not hook.is_file():
+        return Check("pre-push hook", False, "The hook is missing. Run `pkm init` to install it.")
+    if not os.access(hook, os.X_OK):
+        return Check("pre-push hook", False, "The hook is not executable. Run `pkm init` to fix it.")
+    if hook.read_text() != _hook_text(root):
+        return Check("pre-push hook", False, "The hook differs from the expected text. Run `pkm init` to reset it.", "warn")
+    return Check("pre-push hook", True, "installed")
+
+
+def _binary(cmd: str) -> str:
+    argv = shlex.split(cmd)
+    return argv[0] if argv else ""
+
+
+def _check_binaries(root: Path, which) -> Check:
+    cfg = load_config(root)
+    missing, found = [], []
+    for stage, cmd in (("extract", cfg.extract_cmd), ("merge", cfg.merge_cmd)):
+        exe = _binary(cmd)
+        (found if exe and which(exe) else missing).append(f"{stage} command '{exe}'")
+    if missing:
+        return Check("binaries", False, "Not on PATH: " + ", ".join(missing) + ".")
+    return Check("binaries", True, ", ".join(found))
+
+
+def _check_merge_edits(root: Path) -> Check:
+    cmd = load_config(root).merge_cmd
+    exe = Path(_binary(cmd)).name
+    if "claude" in exe:
+        ok = True  # the merge stage appends --permission-mode when it is missing
+    elif "codex" in exe:
+        ok = "workspace-write" in cmd
+    else:
+        ok = False
+    if ok:
+        return Check("merge permissions", True, "merge command can edit files", "warn")
+    return Check("merge permissions", False,
+                 "Cannot confirm that this merge command limits edits to gold/.", "warn")
+
+
+def _check_schedule(run, home, platform) -> Check:
+    try:
+        text = schedule.status(run=run, home=home, platform=platform)
+    except schedule.ScheduleError as e:
+        return Check("schedule", False, str(e), "warn")
+    return Check("schedule", "not installed" not in text, text, "warn")
+
+
+def _check_last_run(root: Path, now: float) -> Check:
+    runs = root / ".state" / "runs.jsonl"
+    lines = runs.read_text().splitlines() if runs.is_file() else []
+    lines = [ln for ln in lines if ln.strip()]
+    if not lines:
+        return Check("last run", False, "no runs yet. Run `pkm run`.", "warn")
+    row = json.loads(lines[-1])
+    status, ts = row.get("status"), row.get("ts", "")
+    if status == "error":
+        return Check("last run", False, f"last run failed at {ts}: {row.get('error')}", "warn")
+    age = (now - datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()) / 3600
+    if age > STALE_HOURS:
+        return Check("last run", False, f"last run was {age:.0f} h ago ({ts}).", "warn")
+    return Check("last run", True, f"{status} at {ts}", "warn")
+
+
+def _check_okf(root: Path) -> Check:
+    problems = check_bundle(root / "gold")
+    return Check("OKF conformance", not problems, _first_problems(problems) if problems else "gold/ conforms to OKF")
+
+
+def run_checks(root: Path, *, run=subprocess.run, home: Path | None = None, platform: str | None = None,
+               which=shutil.which, now: float | None = None) -> list[Check]:
+    """Run every check. Never raises: an exception becomes a failed Check."""
+    root = Path(root)
+    now = time.time() if now is None else now
+    vault = _is_vault(root)
+    # (name, level, needs_vault, fn)
+    plan = [
+        ("git", "error", False, lambda: _check_git(which)),
+        ("vault", "error", False, lambda: _check_vault_exists(root)),
+        ("guard", "error", True, lambda: _check_guard(root)),
+        ("protected folder", "warn", False, lambda: _check_protected(root)),
+        ("pre-push hook", "error", True, lambda: _check_hook(root)),
+        ("binaries", "error", True, lambda: _check_binaries(root, which)),
+        ("merge permissions", "warn", True, lambda: _check_merge_edits(root)),
+        ("schedule", "warn", False, lambda: _check_schedule(run, home, platform)),
+        ("last run", "warn", True, lambda: _check_last_run(root, now)),
+        ("OKF conformance", "error", True, lambda: _check_okf(root)),
+    ]
+    out = []
+    for name, level, needs_vault, fn in plan:
+        if needs_vault and not vault:
+            out.append(Check(name, False, NOT_VAULT, level))
+            continue
+        try:
+            out.append(fn())
+        except Exception as e:  # noqa: BLE001
+            out.append(Check(name, False, f"check failed: {type(e).__name__}: {e}", level))
+    return out
+
+
+def _label(c: Check) -> str:
+    return "OK" if c.ok else ("WARN" if c.level == "warn" else "FAIL")
+
+
+def _cmd_doctor(root_flag, as_json: bool) -> int:
+    root = resolve_root(root_flag)
+    checks = run_checks(root, run=_default_run, home=_default_home(), which=_default_which)
+    if as_json:
+        print(json.dumps([asdict(c) for c in checks], indent=2))
+    else:
+        for c in checks:
+            print(f"{_label(c)} {c.name}: {c.detail}")
+    return 1 if any(c.level == "error" and not c.ok for c in checks) else 0
+
+
+def _cmd_instructions() -> int:
+    print(data_text("instruction-stub.md"), end="")
+    return 0
+
+
+def _cmd_hook(harness: str) -> int:
+    print(PRESETS[harness].hook_doc)
+    print(allowlist_snippet(harness), end="")
+    return 0

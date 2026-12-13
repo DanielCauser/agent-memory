@@ -1,10 +1,13 @@
+import dataclasses
 import json
+import os
+import subprocess
+import sys
 import re
 import shlex
 
 import pytest
 
-from agent_memory import presets
 from agent_memory.presets import PRESETS, Preset, allowlist_snippet, preset_names
 
 FORBIDDEN = ["--dangerously-skip-permissions", "bypassPermissions", "danger-full-access", "--yolo", "--full-auto"]
@@ -29,11 +32,11 @@ def test_presets_mergeAllowsEditsOnly():
     assert "workspace-write" in PRESETS["codex"].merge_cmd
     for text in _all_text():
         for bad in FORBIDDEN:
-            assert bad not in text
+            assert bad.lower() not in text.lower()
 
 
 def test_presets_frozen():
-    with pytest.raises(Exception):
+    with pytest.raises(dataclasses.FrozenInstanceError):
         PRESETS["claude"].binary = "x"
 
 
@@ -81,5 +84,15 @@ def test_allowlistSnippet_others_nonempty_and_unknown_raises():
         allowlist_snippet("nope")
 
 
-def test_import_has_no_side_effects():
-    assert presets.PRESETS is PRESETS
+def test_import_has_no_side_effects(tmp_path):
+    env = {**os.environ, "HOME": str(tmp_path)}
+    r = subprocess.run([sys.executable, "-c", "import agent_memory.presets"], env=env,
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_hookDocs_noClaimThatHarnessHasNoHook():
+    for p in PRESETS.values():
+        assert " has no session-start hook" not in p.hook_doc.lower()
+        assert "has no session" not in p.hook_doc.lower()

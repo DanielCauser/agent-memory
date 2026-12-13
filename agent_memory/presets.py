@@ -4,7 +4,8 @@ How the two stages call the command:
   extract: the prompt follows `--` as the last argument. The reply is read from stdout.
   merge:   the prompt arrives on stdin. The cwd is gold/. The model may edit files there only.
 
-Flags were checked on 2026-12-13. Source per flag is named next to each preset.
+Checked on 2026-12-13: claude and pi flags, verified locally with `--help`.
+NOT verified on a live CLI: codex and opencode flags (taken from their docs). Source per flag is named next to each preset.
 No preset uses an unsandboxed or permission-bypass mode.
 """
 from __future__ import annotations
@@ -57,7 +58,7 @@ _CODEX = Preset(
     merge_cmd="codex exec --sandbox workspace-write --skip-git-repo-check --ephemeral -",
     binary="codex",
     hook_doc=(
-        "Codex has no session-start hook for pkm. Use the instruction file instead.\n"
+        "pkm does not wire a session-start hook for Codex. Use the instruction file instead.\n"
         "Add this line to ~/.codex/AGENTS.md. pkm never edits this file.\n"
         "\"Before you start work, run `pkm context --cwd \\\"$PWD\\\"` and `pkm recall \\\"<topic>\\\"` for past decisions.\"\n"
     ),
@@ -72,7 +73,7 @@ _OPENCODE = Preset(
     merge_cmd="opencode run",
     binary="opencode",
     hook_doc=(
-        "opencode has no session-start hook for pkm. Use the instruction file instead.\n"
+        "pkm does not wire a session-start hook for opencode. Use the instruction file instead.\n"
         "Add this line to ~/.config/opencode/AGENTS.md. pkm never edits this file.\n"
         "\"Before you start work, run `pkm context --cwd \\\"$PWD\\\"` and `pkm recall \\\"<topic>\\\"` for past decisions.\"\n"
         "For merge, opencode has no flag that limits edits to the working folder.\n"
@@ -91,7 +92,7 @@ _PI = Preset(
     merge_cmd="pi -p --no-session --no-extensions --no-mcp --no-context-files --no-skills --no-approve --tools read,edit,write,grep,find,ls",
     binary="pi",
     hook_doc=(
-        "pi has no session-start hook for pkm. Use the global instruction file instead.\n"
+        "pkm does not wire a session-start hook for pi. Use the instruction file instead.\n"
         "Add this line to ~/.pi/agent/AGENTS.md. pkm never edits this file.\n"
         "\"Before you start work, run `pkm context --cwd \\\"$PWD\\\"` and `pkm recall \\\"<topic>\\\"` for past decisions.\"\n"
         "pi has no per-command allowlist. Keep the bash tool on, and approve `pkm` calls when pi asks.\n"
