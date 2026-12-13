@@ -192,7 +192,8 @@ def append_log(gold: Path, day: str, lines: list[str]) -> None:
     rows = text.rstrip("\n").split("\n")
     start = next((i for i, ln in enumerate(rows) if ln.strip() == f"## {day}"), None)
     if start is None:
-        first = next((i for i, ln in enumerate(rows) if ln.startswith("## ")), len(rows))
+        first = next((i for i, ln in enumerate(rows)
+                      if (m := _DAY_RX.match(ln)) and m.group(1) < day), len(rows))
         rows[first:first] = [f"## {day}", *bullets, ""] if first < len(rows) else ["", f"## {day}", *bullets]
     else:
         end = next((i for i in range(start + 1, len(rows)) if rows[i].startswith("## ")), len(rows))

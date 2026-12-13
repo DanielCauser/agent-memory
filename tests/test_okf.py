@@ -175,3 +175,18 @@ def test_recall_readOnlyVault_stillPrints(tmp_path, capsys):
     finally:
         state.chmod(0o700)
     assert "use-utc.md" in capsys.readouterr().out
+
+
+def test_appendLog_backfilledDayKeepsOrder(tmp_path):
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    okf.append_log(gold, "2026-01-02", ["* **Update**: a"])
+    okf.append_log(gold, "2026-01-03", ["* **Update**: b"])
+    okf.append_log(gold, "2026-01-02", ["* **Update**: c"])
+    okf.append_log(gold, "2026-01-01", ["* **Update**: d"])
+    text = (gold / "log.md").read_text()
+    heads = [ln for ln in text.splitlines() if ln.startswith("## ")]
+    assert heads == ["## 2026-01-03", "## 2026-01-02", "## 2026-01-01"]
+    sec = text.split("## 2026-01-02")[1].split("## 2026-01-01")[0]
+    assert "a" in sec and "c" in sec
+    assert okf._check_log(text) == []
