@@ -49,7 +49,7 @@ def _title(p: Path, fm: dict) -> str:
         for ln in p.read_text().splitlines():
             if ln.startswith("# "):
                 return ln[2:].strip()
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         pass
     return p.stem
 
@@ -136,7 +136,11 @@ def check_bundle(gold: Path) -> list[str]:
         if EXCLUDED_DIRS & set(rel_parts[:-1]) or any(x.startswith(".") for x in rel_parts):
             continue
         rel = "/".join(rel_parts)
-        text = p.read_text()
+        try:
+            text = p.read_text()
+        except UnicodeDecodeError:
+            errs.append(f"{rel}: not valid UTF-8")
+            continue
         if p.name == "log.md":
             errs += _check_log(text)
         elif p.name == "index.md":

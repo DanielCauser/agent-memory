@@ -244,3 +244,114 @@ def test_verify_noNameErrors(vault):
 def test_cli_verifyAs(vault, capsys):
     assert main(["--root", str(vault), "verify", "use-uv", "--as", "zed"]) == 0
     assert fm(vault, "corrections/use-uv.md")["verified"][0]["by"] == "human:zed"
+
+
+# ---- fix round 1 ----
+def _commit_all(vault, msg="x"):
+    git(vault, "add", "-A")
+    git(vault, "commit", "-qm", msg)
+
+
+def test_migrate_bareStringListsBecomeLists(vault):
+    p = vault / "gold/preferences/terse.md"
+    p.write_text(PREF.replace("applies_to: [all]", "applies_to: python").replace("triggers: [reply]", "triggers: reply")
+                 .replace("sources: [c3]", "sources: c3"))
+    (vault / "gold/projects/p1.md").write_text(PROJ.replace("applies_to: [r]", "applies_to: r"))
+    _commit_all(vault)
+    migrate_vault(vault)
+    f = fm(vault, "preferences/terse.md")
+    assert f["tags"] == ["python"] and f["applies_to"] == ["python"] and f["triggers"] == ["reply"]
+    assert f["sources"] == [{"id": "c3", "resource": "silver/unknown"}]
+    pr = fm(vault, "projects/p1.md")
+    assert pr["tags"] == ["r"] and pr["applies_to"] == ["r"]
+
+
+def test_migrate_stagedOutsideGoldRefused(vault):
+    (vault / "outside.txt").write_text("x")
+    git(vault, "add", "outside.txt")
+    head = git(vault, "rev-parse", "HEAD")
+    with pytest.raises(MigrateError, match="staged"):
+        migrate_vault(vault)
+    assert git(vault, "rev-parse", "HEAD") == head
+    assert git(vault, "diff", "--cached", "--name-only").strip() == "outside.txt"
+    assert (vault / "gold/corrections/use-uv.md").read_text() == COR
+
+
+def test_verify_stagedOutsideRefused(vault):
+    (vault / "outside.txt").write_text("x")
+    git(vault, "add", "outside.txt")
+    head = git(vault, "rev-parse", "HEAD")
+    with pytest.raises(MigrateError, match="staged"):
+        verify_note(vault, "use-uv", who="a")
+    assert git(vault, "rev-parse", "HEAD") == head
+    assert git(vault, "diff", "--cached", "--name-only").strip() == "outside.txt"
+    assert "verified" not in (vault / "gold/corrections/use-uv.md").read_text()
+
+
+def test_migrate_exceptionRestoresGold(vault, monkeypatch):
+    import agent_memory.migrate as mig
+    head = git(vault, "rev-parse", "HEAD")
+
+    def boom(gold):
+        raise RuntimeError("disk full")
+    monkeypatch.setattr(mig.okf, "write_index", boom)
+    with pytest.raises(MigrateError, match="disk full"):
+        migrate_vault(vault)
+    assert (vault / "gold/corrections/use-uv.md").read_text() == COR
+    assert (vault / "gold/projects/p1.md").read_text() == PROJ
+    assert git(vault, "status", "--porcelain").strip() == ""
+    assert git(vault, "rev-parse", "HEAD") == head
+
+
+def test_migrate_statusMapping(vault):
+    for slug, st in (("a-arch", "archived"), ("b-cap", "Active"), ("c-done", "Done")):
+        (vault / f"gold/info/{slug}.md").write_text(PREF.replace("status: active", f"status: {st}"))
+    _commit_all(vault)
+    migrate_vault(vault)
+    assert fm(vault, "info/a-arch.md")["status"] == "deprecated"
+    assert fm(vault, "info/b-cap.md")["status"] == "stable"
+    assert fm(vault, "info/c-done.md")["status"] == "deprecated"
+
+
+def test_migrate_unknownStatusLeftUnchangedAndBundleStillPasses(vault):
+    odd = PREF.replace("status: active", "status: weird")
+    (vault / "gold/info/odd.md").write_text(odd)
+    _commit_all(vault)
+    rep = migrate_vault(vault)
+    assert any("odd.md" in p and "'weird' not understood; left unchanged" in p for p in rep.problems)
+    assert "info/odd.md" not in rep.converted
+    assert (vault / "gold/info/odd.md").read_text() == odd
+    assert git(vault, "log", "-1", "--format=%s").strip() == "docs(memory): migrate vault to OKF v0.3"
+
+
+def test_migrate_nonUtf8LeftUnchanged(vault, capsys):
+    bad = b"---\nslug: x\n---\n# X\n\xff\xfe\n"
+    (vault / "gold/info/bad.md").write_bytes(bad)
+    _commit_all(vault)
+    rep = migrate_vault(vault)
+    assert any("bad.md: not valid UTF-8; left unchanged" in p for p in rep.problems)
+    assert (vault / "gold/info/bad.md").read_bytes() == bad
+    assert len(rep.converted) == 5
+    assert main(["--root", str(vault), "migrate"]) == 0
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_migrate_crlfBodyPreserved(vault):
+    legacy = COR.replace("\n", "\r\n")
+    (vault / "gold/corrections/use-uv.md").write_bytes(legacy.encode())
+    _commit_all(vault)
+    migrate_vault(vault)
+    raw = (vault / "gold/corrections/use-uv.md").read_bytes().decode()
+    body = legacy.split("---\r\n", 2)[2]
+    expect = body.replace("[[old-pip]]", "[Old pip rule](/corrections/old-pip.md)").replace("[[ghost-note]]", "ghost-note")
+    assert raw.endswith(expect)
+    assert fm(vault, "corrections/use-uv.md")["type"] == "Correction"
+
+
+def test_migrate_bundleFailureMessageIncludesProblems(vault):
+    (vault / "gold/log.md").write_text("---\nx: 1\n---\n")
+    (vault / "gold/info/odd.md").write_text(PREF.replace("status: active", "status: weird"))
+    _commit_all(vault)
+    with pytest.raises(MigrateError) as ei:
+        migrate_vault(vault)
+    assert "log.md" in str(ei.value) and "odd.md" in str(ei.value)
