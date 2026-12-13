@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from agent_memory.config import load_config
-from agent_memory.merge import _front
+from agent_memory.okf import parse_front
 from agent_memory.notes import load_notes
 
 STAGES = ("harvest", "extract", "merge", "daily")
@@ -73,7 +73,7 @@ def _git_changes(root: Path, since: date) -> tuple[list[str], list[str], str | N
     superseded = []
     for rel in touched:
         try:
-            if str(_front((root / "gold" / rel).read_text()).get("status", "")).lower() == "superseded":
+            if str(parse_front((root / "gold" / rel).read_text()).get("status", "")).lower() == "superseded":
                 superseded.append(rel)
         except (OSError, ValueError):
             continue

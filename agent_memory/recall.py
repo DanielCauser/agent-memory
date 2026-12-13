@@ -20,7 +20,7 @@ def _tokens(q: str) -> list[str]:
 
 def _score(n: Note, tokens: list[str]) -> float:
     s = 0.0
-    trig, app = n.values("triggers"), n.values("applies_to")
+    trig, app = n.values("triggers"), n.tags()
     title, hay = n.title.lower(), f"{n.title}\n{n.body}".lower()
     for t in tokens:
         if any(t in v or v in t for v in trig if v):
@@ -31,7 +31,7 @@ def _score(n: Note, tokens: list[str]) -> float:
             s += 2
         elif t in hay:
             s += 1
-        if CATEGORIES.get(t) == str(n.fm.get("category", "")).lower():
+        if CATEGORIES.get(t) == n.category():
             s += 2
     return s
 

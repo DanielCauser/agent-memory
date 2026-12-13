@@ -134,3 +134,11 @@ def test_context_homeAndGenericCwdMatchNothing(tmp_path):
     note(gold, "info/s.md", "Docs", category="info", applies_to="[documents]")
     assert context(home, gold, home=home) == ""
     assert context(docs, gold, home=home) == ""
+
+
+def test_context_okfProjectNotes_stableActive_deprecatedHidden(tmp_path):
+    gold = tmp_path / "gold"
+    note(gold, "projects/p.md", "Live", "Active.", type="Project", status="stable", tags="[my-repo]")
+    note(gold, "projects/q.md", "Gone", "Old.", type="Project", status="deprecated", tags="[my-repo]")
+    out = context(Path("/x/my-repo"), gold)
+    assert "Live" in out and "Gone" not in out

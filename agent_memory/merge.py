@@ -26,12 +26,11 @@ from dataclasses import asdict
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-import yaml
-
 from agent_memory.config import load_config
 from agent_memory.resources import data_text
 from agent_memory.cursor import Cursor
 from agent_memory.harvest import RunRow
+from agent_memory.okf import parse_front
 from agent_memory.projects import MARKER
 from agent_memory.secret_scan import scan
 
@@ -96,23 +95,13 @@ def _candidates(root: Path, since: date | None) -> list[dict]:
     return out
 
 
-def _front(text: str) -> dict:
-    m = re.match(r"---\n(.*?)\n---\n?", text, re.S)
-    if not m:
-        raise ValueError("no front matter")
-    data = yaml.safe_load(m.group(1))
-    if not isinstance(data, dict):
-        raise ValueError("front matter is not a mapping")
-    return data
-
-
 def _index(gold: Path) -> str:
     lines = []
     for p in sorted(gold.glob("*/*.md")):
         if p.parent.name not in FOLDER_CATEGORY:
             continue
         try:
-            fm = _front(p.read_text())
+            fm = parse_front(p.read_text())
         except Exception:  # noqa: BLE001
             fm = {}
         title = next((ln[2:] for ln in p.read_text().splitlines() if ln.startswith("# ")), p.stem)
@@ -204,7 +193,7 @@ def _validate(root: Path, changes: list[tuple[str, str]], deny: list[str]) -> li
             errs.append(f"{rel}: notes must be gold/<corrections|preferences|info>/<slug>.md")
             continue
         try:
-            fm = _front(text)
+            fm = parse_front(text)
         except Exception as e:  # noqa: BLE001
             errs.append(f"{rel}: invalid YAML ({str(e).splitlines()[0]})")
             continue

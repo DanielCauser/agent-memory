@@ -4,10 +4,9 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from agent_memory.notes import load_notes, log_usage, recency, render
+from agent_memory.notes import EXCLUDED_STATUS, load_notes, log_usage, recency, render
 
 ORDER = {"correction": 0, "preference": 1, "info": 2, "project": 3}
-ACTIVE_PROJECT = {"in-progress", "planned"}
 GENERIC = {"projects", "documents", "desktop", "downloads", "src", "repos"}
 
 
@@ -48,8 +47,8 @@ def context(cwd: Path, gold: Path, max_chars: int = 1000, home: Path | None = No
     home = Path(home if home is not None else Path.home())
     home = home.resolve() if home.exists() else home
     names = _names(cwd, home)
-    hits = [n for n in load_notes(gold) if names & set(n.values("applies_to"))
-            and (n.fm.get("category") != "project" or str(n.fm.get("status", "")).lower() in ACTIVE_PROJECT)]
-    hits.sort(key=lambda n: (ORDER.get(n.fm.get("category"), 9), -recency(n), n.rel))
+    hits = [n for n in load_notes(gold) if names & set(n.tags())
+            and (n.category() != "project" or str(n.fm.get("status", "")).lower() not in EXCLUDED_STATUS)]
+    hits.sort(key=lambda n: (ORDER.get(n.category(), 9), -recency(n), n.rel))
     log_usage(gold.parent, cwd=str(cwd), query=None, notes=[n.rel for n in hits])
     return render(hits, max_chars)

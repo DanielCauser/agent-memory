@@ -8,10 +8,12 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from agent_memory.merge import _front
+import yaml
+
+from agent_memory.okf import FOLDER_TYPE, RESERVED, parse_front
 
 EXCLUDED_DIRS = {"_dashboards", "archive"}
-EXCLUDED_STATUS = {"superseded", "archived", "done", "complete", "completed"}
+EXCLUDED_STATUS = {"deprecated", "superseded", "archived", "done", "complete", "completed"}
 
 
 @dataclass
@@ -28,13 +30,34 @@ class Note:
             return []
         return [str(x).strip().lower() for x in (v if isinstance(v, list) else [v])]
 
+    def tags(self) -> list[str]:
+        """OKF `tags` plus legacy `applies_to`, deduplicated."""
+        return list(dict.fromkeys(self.values("tags") + self.values("applies_to")))
 
-def recency(n: Note) -> int:
-    """Ordinal of the note's `updated` (date or ISO timestamp); 0 when missing/unparseable."""
+    def category(self) -> str:
+        """Extension key `category`, else derived from the folder (corrections -> correction)."""
+        cat = str(self.fm.get("category", "")).lower()
+        if cat:
+            return cat
+        folder = self.rel.split("/")[0]
+        return folder.rstrip("s") if folder in FOLDER_TYPE and folder != "info" else folder
+
+
+def _ordinal(v) -> int:
+    if isinstance(v, datetime):
+        return v.date().toordinal()
+    if isinstance(v, date):
+        return v.toordinal()
     try:
-        return date.fromisoformat(str(n.fm.get("updated", ""))[:10]).toordinal()
+        return date.fromisoformat(str(v or "")[:10]).toordinal()
     except ValueError:
         return 0
+
+
+def recency(n: Note) -> int:
+    """Ordinal of `generated.at`, falling back to legacy `updated`; 0 when missing/unparseable."""
+    gen = n.fm.get("generated")
+    return (_ordinal(gen.get("at")) if isinstance(gen, dict) else 0) or _ordinal(n.fm.get("updated"))
 
 
 def _first_sentence(body: str) -> str:
@@ -58,10 +81,12 @@ def load_notes(gold: Path, personal: bool = False) -> list[Note]:
     for p in sorted(gold.rglob("*.md")) if gold.is_dir() else []:
         if EXCLUDED_DIRS & set(p.relative_to(gold).parts[:-1]) or len(p.relative_to(gold).parts) < 2:
             continue
+        if p.name in RESERVED:
+            continue
         text = p.read_text()
         try:
-            fm = _front(text)
-        except ValueError:
+            fm = parse_front(text)
+        except (ValueError, yaml.YAMLError):
             fm = {}
         if str(fm.get("status", "")).lower() in EXCLUDED_STATUS or (fm.get("scope") == "personal" and not personal):
             continue
@@ -73,7 +98,9 @@ def load_notes(gold: Path, personal: bool = False) -> list[Note]:
                 title, idx = ln[2:].strip(), i
                 break
         body = "\n".join(lines[idx + 1:] if idx is not None else lines).strip()
-        notes.append(Note(str(p.relative_to(gold)), title, _first_sentence(body), body, fm))
+        title = str(fm.get("title") or title)
+        desc = " ".join(str(fm.get("description") or "").split()) or _first_sentence(body)
+        notes.append(Note(str(p.relative_to(gold)), title, desc, body, fm))
     return notes
 
 
@@ -116,9 +143,13 @@ def render(notes: list[Note], max_chars: int) -> str:
 
 
 def log_usage(root: Path, **fields) -> None:
-    state = root / ".state"
-    state.mkdir(parents=True, exist_ok=True)
+    """Best-effort usage log. A read-only or sandboxed vault must not break recall."""
     rec = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
            "harness": os.environ.get("PKM_HARNESS", "unknown"), **fields}
-    with (state / "usage.jsonl").open("a") as f:
-        f.write(json.dumps(rec) + "\n")
+    try:
+        state = root / ".state"
+        state.mkdir(parents=True, exist_ok=True)
+        with (state / "usage.jsonl").open("a") as f:
+            f.write(json.dumps(rec) + "\n")
+    except OSError:
+        pass
