@@ -346,3 +346,22 @@ def test_runModel_permissionFlags(monkeypatch, pkm_root):
     cfg.merge_cmd = "claude -p --permission-mode plan"
     m._run_model(cfg, pkm_root, "p")
     assert seen[-1].count("--permission-mode") == 1 and "acceptEdits" not in seen[-1]
+
+
+def test_merge_unexpectedException_resetsGoldAndReportsError(env, monkeypatch):
+    from agent_memory import okf
+    root, fake = env
+    add_candidates(root, "c1")
+    plan(fake, {"corrections/no-force-push.md": GOOD_NOTE})
+
+    def boom(gold):
+        raise OSError("disk full")
+
+    orig = okf.write_index
+    monkeypatch.setattr(okf, "write_index", boom)
+    row = merge(root)
+    assert row.status == "error" and "disk full" in row.error
+    assert git(root, "status", "--porcelain", "--", "gold").strip() == ""
+    assert commits(root) == "1"
+    monkeypatch.setattr(okf, "write_index", orig)
+    assert merge(root).status == "ok"  # no "uncommitted changes" error next run

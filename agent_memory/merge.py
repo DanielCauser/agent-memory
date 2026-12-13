@@ -375,6 +375,10 @@ def merge(root: Path, since: date | None = None) -> RunRow:
             if msg.startswith("guard:"):
                 return finish("error", total_cands, total_notes, msg)
             return finish("error", total_cands, total_notes, f"batch {n}/{len(batches)} aborted, nothing committed: {e}")
+        except Exception as e:  # noqa: BLE001  (OSError in stamping, odd YAML shape: leave gold/ clean)
+            _reset_gold(root)
+            return finish("error", total_cands, total_notes,
+                          f"batch {n}/{len(batches)} aborted, nothing committed: {type(e).__name__}: {e}")
 
         by_id = {c["id"]: c for c in batch}
         rejects, promotes = _parse_reply(raw)
