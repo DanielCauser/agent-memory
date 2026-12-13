@@ -33,7 +33,36 @@ def main(argv: list[str] | None = None) -> int:
     si.add_argument("--at", default="07:30", metavar="HH:MM", help="time of day (default: 07:30)")
     ssub.add_parser("remove", help="remove the daily job")
     ssub.add_parser("status", help="show the daily job")
+    mg = sub.add_parser("migrate", help="convert a legacy vault to OKF v0.3 in place")
+    mg.add_argument("--dry-run", action="store_true", help="list the notes to convert; change nothing")
+    vf = sub.add_parser("verify", help="record a human review of a note")
+    vf.add_argument("slug")
+    vf.add_argument("--as", dest="who", default=None, metavar="ID", help="reviewer id (default: git user.name)")
     args = ap.parse_args(argv)
+    if args.cmd in ("migrate", "verify"):
+        from agent_memory import migrate
+        root = resolve_root(args.root)
+        try:
+            if args.cmd == "verify":
+                p = migrate.verify_note(root, args.slug, args.who)
+                print(f"Verified {p.relative_to(root)}")
+                return 0
+            report = migrate.migrate_vault(root, dry_run=args.dry_run)
+        except migrate.MigrateError as e:
+            print(e, file=sys.stderr)
+            return 1
+        print(migrate.format_report(report, args.dry_run))
+        if not args.dry_run:
+            from agent_memory.guard import check_vault
+            try:
+                allowed = load_config(root).allowed_remotes
+            except Exception:  # noqa: BLE001
+                allowed = []
+            left = check_vault(root, allowed)
+            if left:
+                print("Still to fix:")
+                print("\n".join(f"- {p}" for p in left))
+        return 0
     if args.cmd == "schedule":
         from agent_memory import schedule
         try:
