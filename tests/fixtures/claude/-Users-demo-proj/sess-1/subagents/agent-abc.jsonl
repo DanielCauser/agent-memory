@@ -1,0 +1,2 @@
+{"type":"user","isSidechain":true,"agentId":"abc","sessionId":"sess-1","cwd":"/Users/demo/proj","timestamp":"2026-10-01T10:00:02.500Z","message":{"role":"user","content":"Research the widget colours."}}
+{"type":"assistant","isSidechain":true,"agentId":"abc","sessionId":"sess-1","cwd":"/Users/demo/proj","timestamp":"2026-10-01T10:00:02.900Z","message":{"role":"assistant","content":[{"type":"text","text":"Widgets are blue."}]}}

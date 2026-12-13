@@ -1,0 +1,35 @@
+{
+ "harness": "claude",
+ "session_id": "fx-pref-commits-004",
+ "project_dir": "/Users/test/Projects/notes-cli",
+ "messages": [
+  {
+   "role": "user",
+   "text": "Commit the changes. For the record, my habit in every repo I touch is Conventional Commits: feat:, fix:, docs: prefixes, a short imperative subject, and no long body unless it is really needed."
+  },
+  {
+   "role": "assistant",
+   "text": "Committed: 'fix: handle empty note titles in list command'."
+  },
+  {
+   "role": "tool_use",
+   "text": "",
+   "tool_name": "Bash"
+  },
+  {
+   "role": "user",
+   "text": "Thanks."
+  }
+ ],
+ "_expect": {
+  "candidates": [
+   {
+    "category": "preference",
+    "any": [
+     "conventional commit",
+     "Conventional"
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,69 @@
+filters:
+  or:
+    - file.inFolder("corrections")
+    - file.inFolder("preferences")
+    - file.inFolder("info")
+    - file.inFolder("projects")
+properties:
+  category:
+    displayName: Category
+  scope:
+    displayName: Scope
+  status:
+    displayName: Status
+  updated:
+    displayName: Updated
+  applies_to:
+    displayName: Applies to
+  triggers:
+    displayName: Triggers
+views:
+  - type: table
+    name: All notes
+    order:
+      - file.name
+      - category
+      - scope
+      - status
+      - applies_to
+      - triggers
+      - updated
+    sort:
+      - property: updated
+        direction: DESC
+  - type: table
+    name: Rules (active)
+    filters:
+      and:
+        - status == "active"
+        - category != "project"
+    groupBy:
+      property: category
+      direction: ASC
+    order:
+      - file.name
+      - scope
+      - applies_to
+      - triggers
+      - updated
+  - type: table
+    name: Superseded
+    filters:
+      and:
+        - status == "superseded"
+    order:
+      - file.name
+      - category
+      - updated
+  - type: table
+    name: Active projects
+    filters:
+      and:
+        - category == "project"
+        - status == "in-progress" || status == "planned"
+    order:
+      - file.name
+      - status
+      - repo
+      - branch
+      - updated

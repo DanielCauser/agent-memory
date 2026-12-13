@@ -1,0 +1,9 @@
+[project]
+name = "agent-memory"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["duckdb", "pyyaml"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

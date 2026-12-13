@@ -1,0 +1,54 @@
+{
+ "harness": "claude",
+ "session_id": "fx-corr-artefacts-002",
+ "project_dir": "/Users/test/Projects/recipe-web",
+ "messages": [
+  {
+   "role": "user",
+   "text": "Build the production bundle and tell me how big it is."
+  },
+  {
+   "role": "assistant",
+   "text": "Writing the bundle to ./out/bundle.js in the repo."
+  },
+  {
+   "role": "tool_use",
+   "text": "",
+   "tool_name": "Bash"
+  },
+  {
+   "role": "assistant",
+   "text": "Built out/bundle.js, 412 KB."
+  },
+  {
+   "role": "user",
+   "text": "Stop putting generated build artefacts into the working tree, it pollutes git status. Whenever you generate bundles or reports write them to /tmp, not in the repo. That goes for every project."
+  },
+  {
+   "role": "assistant",
+   "text": "Got it. Moving the file to /tmp/recipe-web-build/ and I'll always write generated artefacts outside the repo from now on."
+  },
+  {
+   "role": "tool_use",
+   "text": "",
+   "tool_name": "Bash"
+  },
+  {
+   "role": "assistant",
+   "text": "Moved. git status is clean again."
+  }
+ ],
+ "_expect": {
+  "candidates": [
+   {
+    "category": "correction",
+    "any": [
+     "/tmp",
+     "outside the repo",
+     "artefact",
+     "artifact"
+    ]
+   }
+  ]
+ }
+}

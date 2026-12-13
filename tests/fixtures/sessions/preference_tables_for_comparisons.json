@@ -1,0 +1,29 @@
+{
+ "harness": "claude",
+ "session_id": "fx-pref-tables-005",
+ "project_dir": "/Users/test/Projects/billing-service",
+ "messages": [
+  {
+   "role": "user",
+   "text": "Compare Postgres and MySQL for the invoice store. Whatever you pick, my habit is that comparisons are always a table, never bullet lists, in any project."
+  },
+  {
+   "role": "assistant",
+   "text": "| Feature | Postgres | MySQL |\n| --- | --- | --- |\n| JSON support | jsonb | JSON |\n| Replication | logical and physical | binlog |"
+  },
+  {
+   "role": "user",
+   "text": "Good, thanks."
+  }
+ ],
+ "_expect": {
+  "candidates": [
+   {
+    "category": "preference",
+    "any": [
+     "table"
+    ]
+   }
+  ]
+ }
+}

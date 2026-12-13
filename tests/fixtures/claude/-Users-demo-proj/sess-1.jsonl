@@ -1,0 +1,6 @@
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-10-01T10:00:00.000Z","sessionId":"sess-1"}
+{"type":"user","isSidechain":false,"sessionId":"sess-1","cwd":"/Users/demo/proj","timestamp":"2026-10-01T10:00:01.000Z","message":{"role":"user","content":[{"type":"text","text":"Please list the widgets."}]}}
+{"type":"assistant","isSidechain":false,"sessionId":"sess-1","cwd":"/Users/demo/proj","timestamp":"2026-10-01T10:00:02.000Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"hmm"},{"type":"text","text":"Listing them now."},{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"ls widgets"}}]}}
+{"type":"user","isSidechain":false,"sessionId":"sess-1","cwd":"/Users/demo/proj","timestamp":"2026-10-01T10:00:03.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"a.txt\nb.txt","is_error":false}]}}
+{"type":"assistant","isSidechain":false,"sessionId":"sess-1","cwd":"/Users/demo/proj","timestamp":"2026-10-01T10:00:04.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Two widgets: a and b."}]}}
+{"type":"user","isMeta":true,"sessionId":"sess-1","cwd":"/Users/demo/proj","timestamp":"2026-10-01T10:00:05.000Z","message":{"role":"user","content":"meta noise"}}

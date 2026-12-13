@@ -1,0 +1,43 @@
+{
+ "harness": "claude",
+ "session_id": "fx-corr-emoji-003",
+ "project_dir": "/Users/test/Projects/notes-cli",
+ "messages": [
+  {
+   "role": "user",
+   "text": "Commit the changes with a good message."
+  },
+  {
+   "role": "assistant",
+   "text": "Committed: 'fix: handle empty titles \ud83d\udc1b\u2728'."
+  },
+  {
+   "role": "tool_use",
+   "text": "",
+   "tool_name": "Bash"
+  },
+  {
+   "role": "user",
+   "text": "Never use emoji in commit messages. Plain text only. Amend that one and do it that way always, in every repo."
+  },
+  {
+   "role": "assistant",
+   "text": "Sorry. Amended to 'fix: handle empty titles'. No emoji in commit messages from now on."
+  },
+  {
+   "role": "tool_use",
+   "text": "",
+   "tool_name": "Bash"
+  }
+ ],
+ "_expect": {
+  "candidates": [
+   {
+    "category": "correction",
+    "any": [
+     "emoji"
+    ]
+   }
+  ]
+ }
+}

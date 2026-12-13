@@ -1,0 +1,2 @@
+{"type":"user","sessionId":"h1","cwd":"/Users/demo/half","timestamp":"2026-10-02T09:00:00.000Z","message":{"role":"user","content":"first line complete"}}
+{"type":"assistant","sessionId":"h1","cwd":"/Users/demo/half","timestamp":"2026-10-02T09:00:01.000Z","message":{"role":"assistant","content":[{"type":"te

@@ -1,0 +1,8 @@
+bronze/*
+!bronze/.metadata_never_index
+silver/
+.state/
+.venv/
+archive/
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,7 @@
+{"type":"session","version":3,"id":"pi-1","timestamp":"2026-10-03T08:00:00.000Z","cwd":"/Users/demo/proj"}
+{"type":"model_change","id":"a1","parentId":null,"timestamp":"2026-10-03T08:00:00.100Z","provider":"local","modelId":"demo-model"}
+{"type":"message","id":"a2","parentId":"a1","timestamp":"2026-10-03T08:00:01.000Z","message":{"role":"system","content":"","sections":{"preamble":"You are a demo agent."}}}
+{"type":"message","id":"a3","parentId":"a2","timestamp":"2026-10-03T08:00:02.000Z","message":{"role":"user","content":[{"type":"text","text":"Show the demo file."}]}}
+{"type":"message","id":"a4","parentId":"a3","timestamp":"2026-10-03T08:00:03.000Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"plan"},{"type":"text","text":"\n\n"},{"type":"toolCall","id":"c1","name":"bash","arguments":{"command":"cat demo.txt"}}]}}
+{"type":"message","id":"a5","parentId":"a4","timestamp":"2026-10-03T08:00:04.000Z","message":{"role":"toolResult","toolCallId":"c1","toolName":"bash","content":[{"type":"text","text":"hello demo"}]}}
+{"type":"message","id":"a6","parentId":"a5","timestamp":"2026-10-03T08:00:05.000Z","message":{"role":"assistant","content":[{"type":"text","text":"The file says hello demo."}]}}

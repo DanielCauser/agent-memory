@@ -1,0 +1,31 @@
+{
+ "harness": "claude",
+ "session_id": "fx-only-cfg-009",
+ "project_dir": "/Users/test/Projects/recipe-web",
+ "messages": [
+  {
+   "role": "user",
+   "text": "The staging deploy fails with a 502, what is wrong?"
+  },
+  {
+   "role": "assistant",
+   "text": "The nginx upstream in deploy/staging.conf points at port 3001 but the recipe-web container listens on 3000. Changing the upstream to 3000 resolves it."
+  },
+  {
+   "role": "tool_use",
+   "text": "",
+   "tool_name": "Edit"
+  },
+  {
+   "role": "assistant",
+   "text": "Redeployed to staging, health check returns 200."
+  },
+  {
+   "role": "user",
+   "text": "Great."
+  }
+ ],
+ "_expect": {
+  "candidates": []
+ }
+}

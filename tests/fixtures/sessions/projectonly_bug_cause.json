@@ -1,0 +1,40 @@
+{
+ "harness": "claude",
+ "session_id": "fx-only-bug-007",
+ "project_dir": "/Users/test/Projects/acme-mobile",
+ "messages": [
+  {
+   "role": "user",
+   "text": "The sync screen crashes when the contact list is empty. Find out why."
+  },
+  {
+   "role": "assistant",
+   "text": "Found it. In SyncViewModel.LoadContacts the code calls contacts.First() without checking for an empty list, which throws InvalidOperationException. The fix is to use FirstOrDefault and guard for null."
+  },
+  {
+   "role": "tool_use",
+   "text": "",
+   "tool_name": "Edit"
+  },
+  {
+   "role": "user",
+   "text": "Ok, and is it the same in the other view model?"
+  },
+  {
+   "role": "assistant",
+   "text": "RosterViewModel uses a null-conditional already, so it is fine. Only SyncViewModel needed the guard."
+  },
+  {
+   "role": "tool_use",
+   "text": "",
+   "tool_name": "Bash"
+  },
+  {
+   "role": "assistant",
+   "text": "Tests pass after the change."
+  }
+ ],
+ "_expect": {
+  "candidates": []
+ }
+}

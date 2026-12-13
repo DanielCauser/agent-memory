@@ -1,0 +1,25 @@
+# Example cases for `python -m tools.eval_recall`. All content here is invented.
+#
+# Copy this file to eval/recall_cases.toml and write your own cases from your own vault.
+# Each [[case]] has:
+#   query   - the text you would pass to `pkm recall`
+#   expect  - note paths relative to gold/ that should rank in the top k
+#   source  - optional label: "usage" (a real recall query) or "history" (a typed prompt)
+#   personal - optional bool, include personal-scope notes
+#   gap     - optional text; marks a coverage gap (no expected note). Scored separately.
+
+[[case]]
+query = "force push to main"
+expect = ["corrections/no-force-push.md"]
+source = "usage"
+
+[[case]]
+query = "commit message style"
+expect = ["preferences/conventional-commits.md"]
+source = "history"
+
+[[case]]
+query = "widget router status"
+expect = []
+source = "usage"
+gap = "no project note exists yet"

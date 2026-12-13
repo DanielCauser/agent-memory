@@ -1,0 +1,52 @@
+{
+ "harness": "claude",
+ "session_id": "fx-corr-npm-001",
+ "project_dir": "/Users/test/Projects/acme-web",
+ "messages": [
+  {
+   "role": "user",
+   "text": "npm install fails with a peer dependency conflict. Get the dependencies installed."
+  },
+  {
+   "role": "assistant",
+   "text": "I'll run npm install --force to push past the conflict."
+  },
+  {
+   "role": "tool_use",
+   "text": "",
+   "tool_name": "Bash"
+  },
+  {
+   "role": "assistant",
+   "text": "Installed with npm install --force. The build now warns about two mismatched packages."
+  },
+  {
+   "role": "user",
+   "text": "No. Don't use npm install --force, ever. It hides the conflict and leaves a broken tree. Delete node_modules and the lockfile, then reinstall cleanly and fix the conflict. Remember that for all Node work."
+  },
+  {
+   "role": "assistant",
+   "text": "Understood. Deleting node_modules, reinstalling without --force, and pinning the conflicting package."
+  },
+  {
+   "role": "tool_use",
+   "text": "",
+   "tool_name": "Bash"
+  },
+  {
+   "role": "assistant",
+   "text": "Clean install done; the build has no warnings."
+  }
+ ],
+ "_expect": {
+  "candidates": [
+   {
+    "category": "correction",
+    "any": [
+     "--force",
+     "node_modules"
+    ]
+   }
+  ]
+ }
+}

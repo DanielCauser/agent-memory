@@ -1,0 +1,8 @@
+{"type":"session.start","data":{"sessionId":"11111111-demo","startTime":"2026-10-04T12:00:00.000Z","context":{"cwd":"/Users/demo/proj"}},"id":"e1","timestamp":"2026-10-04T12:00:00.000Z"}
+{"type":"user.message","data":{"content":"What is in the demo folder?","transformedContent":"<x>What is in the demo folder?</x>"},"id":"e2","timestamp":"2026-10-04T12:00:01.000Z"}
+{"type":"assistant.turn_start","data":{"turnId":"0"},"id":"e3","timestamp":"2026-10-04T12:00:02.000Z"}
+{"type":"assistant.message","data":{"messageId":"m1","content":"Let me look.","toolRequests":[{"toolCallId":"t1","name":"ls","arguments":{"path":"demo"}}]},"id":"e4","timestamp":"2026-10-04T12:00:03.000Z"}
+{"type":"tool.execution_start","data":{"toolCallId":"t1","toolName":"ls","arguments":{"path":"demo"}},"id":"e5","timestamp":"2026-10-04T12:00:04.000Z"}
+{"type":"tool.execution_complete","data":{"toolCallId":"t1","success":true,"result":{"content":"one.txt two.txt"}},"id":"e6","timestamp":"2026-10-04T12:00:05.000Z"}
+{"type":"assistant.message","data":{"messageId":"m2","content":"Sub result.","parentToolCallId":"t9","toolRequests":[]},"id":"e7","timestamp":"2026-10-04T12:00:06.000Z"}
+{"type":"assistant.message","data":{"messageId":"m3","content":"Two files.","toolRequests":[]},"id":"e8","timestamp":"2026-10-04T12:00:07.000Z"}

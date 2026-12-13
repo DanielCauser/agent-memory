@@ -1,0 +1,33 @@
+{
+ "harness": "claude",
+ "session_id": "fx-pref-terse-010",
+ "project_dir": "/Users/test/Projects/notes-cli",
+ "messages": [
+  {
+   "role": "user",
+   "text": "How do I list the branches that are already merged? In general I prefer short direct answers across all my work: answer first in one or two lines, detail only if I ask."
+  },
+  {
+   "role": "assistant",
+   "text": "git branch --merged"
+  },
+  {
+   "role": "user",
+   "text": "Perfect."
+  }
+ ],
+ "_expect": {
+  "candidates": [
+   {
+    "category": "preference",
+    "any": [
+     "short",
+     "direct",
+     "concise",
+     "brief",
+     "terse"
+    ]
+   }
+  ]
+ }
+}

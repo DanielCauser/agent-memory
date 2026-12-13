@@ -1,0 +1,33 @@
+{
+ "harness": "claude",
+ "session_id": "fx-proj-status-006",
+ "project_dir": "/Users/test/Projects/widget-router",
+ "messages": [
+  {
+   "role": "user",
+   "text": "Where did we leave the widget-router project? I want to pick it up after the holiday."
+  },
+  {
+   "role": "assistant",
+   "text": "Widget-router is a small service that routes widget jobs to worker queues. Current status: the scheduler core is done and tested; the outstanding piece is the notification adapter. Blocked on choosing between desktop notifications and an email digest."
+  },
+  {
+   "role": "user",
+   "text": "Let's go with the email digest. Next step is to write the adapter and wire it into the scheduler, then run a one-week trial. Mark the project as in progress, trial starting next Monday."
+  },
+  {
+   "role": "assistant",
+   "text": "Noted: widget-router, status in progress, decision to use the email digest, next step adapter plus wiring, one-week trial from next Monday."
+  }
+ ],
+ "_expect": {
+  "candidates": [
+   {
+    "category": "project",
+    "any": [
+     "widget-router"
+    ]
+   }
+  ]
+ }
+}

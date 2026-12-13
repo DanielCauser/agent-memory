@@ -1,0 +1,7 @@
+#!/bin/bash
+# Wrapper for the pkm CLI. Symlink it onto your PATH:
+#   ln -s "$PWD/bin/pkm" ~/.local/bin/pkm
+SELF="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "${BASH_SOURCE[0]}")"
+CODE="$(cd "$(dirname "$SELF")/.." && pwd)"
+export PKM_ROOT="${PKM_ROOT:-$CODE}"
+cd "$CODE" && exec "$CODE/.venv/bin/python" -m tools.pkm "$@"
