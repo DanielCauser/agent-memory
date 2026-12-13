@@ -1,6 +1,6 @@
 """Append the `daily` summary row to .state/runs.jsonl, from the stage rows written since the run began.
 
-Usage: python -m tools.daily_summary --offset N [--failed STAGE] [--lock-held]
+Usage: python -m agent_memory.daily_summary --offset N [--failed STAGE] [--lock-held]
 `offset` is the number of lines runs.jsonl had when the run started.
 Status: error (a stage failed), skipped (lock held, or extract skipped with nothing else new), noop (no stage had input), else ok.
 """
@@ -13,8 +13,8 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from tools.config import load_config
-from tools.harvest import RunRow
+from agent_memory.config import load_config
+from agent_memory.harvest import RunRow
 
 
 def summarize(root: Path, offset: int, failed: str | None = None, lock_held: bool = False) -> RunRow:

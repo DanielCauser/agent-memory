@@ -1,11 +1,11 @@
 """Retrieval-quality eval for `pkm recall`.
 
-Runs every case in a TOML fixture through the same ranking `pkm recall` uses (tools.recall.rank),
+Runs every case in a TOML fixture through the same ranking `pkm recall` uses (agent_memory.recall.rank),
 without logging usage, and scores hit@k, recall@k, precision@k and MRR.
 
-    .venv/bin/python -m tools.eval_recall                     # report to stdout
-    .venv/bin/python -m tools.eval_recall --save run.json     # also keep per-case results
-    .venv/bin/python -m tools.eval_recall --compare run.json  # show cases that got better/worse
+    .venv/bin/python -m agent_memory.eval_recall                     # report to stdout
+    .venv/bin/python -m agent_memory.eval_recall --save run.json     # also keep per-case results
+    .venv/bin/python -m agent_memory.eval_recall --compare run.json  # show cases that got better/worse
 
 Fixture format (eval/recall_cases.toml):
 
@@ -23,9 +23,9 @@ import json
 import tomllib
 from pathlib import Path
 
-from tools.config import load_config
-from tools.notes import load_notes
-from tools.recall import rank
+from agent_memory.config import load_config
+from agent_memory.notes import load_notes
+from agent_memory.recall import rank
 
 DEFAULT_CASES = Path("eval/recall_cases.toml")
 

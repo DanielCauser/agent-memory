@@ -3,8 +3,8 @@ import time
 
 import duckdb
 
-from tools.bronze import Message
-from tools.harvest import harvest
+from agent_memory.bronze import Message
+from agent_memory.harvest import harvest
 
 NOW = time.time()
 

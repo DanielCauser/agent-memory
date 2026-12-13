@@ -37,13 +37,13 @@ from typing import Callable
 
 import duckdb
 
-from tools.config import Config, load_config
-from tools.cursor import Cursor
-from tools.harvest import RunRow
-from tools.prefilter import chunks, session_text
-from tools.secret_scan import scan
+from agent_memory.config import Config, load_config
+from agent_memory.cursor import Cursor
+from agent_memory.harvest import RunRow
+from agent_memory.prefilter import chunks, session_text
+from agent_memory.resources import data_text
+from agent_memory.secret_scan import scan
 
-PROMPT = Path(__file__).parent / "prompts" / "extract.md"
 CATEGORIES = {"correction", "preference", "project", "info"}
 SNIPPET_MAX = 300
 CHUNK_TIMEOUT = 900
@@ -226,7 +226,7 @@ def _existing_ids(root: Path) -> set[str]:
 
 
 def _process(cfg: Config, rows: list[dict], lm_check: Callable[[], bool]) -> dict:
-    template = PROMPT.read_text()
+    template = data_text("prompts/extract.md")
     text = session_text(rows)
     seqs = [r["seq"] for r in rows]
     found: list[dict] = []

@@ -19,10 +19,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable
 
-from tools.bronze import Message, write_messages
-from tools.config import load_config
-from tools.cursor import Cursor
-from tools.readers import claude_code, copilot, opencode, pi
+from agent_memory.bronze import Message, write_messages
+from agent_memory.config import load_config
+from agent_memory.cursor import Cursor
+from agent_memory.readers import claude_code, copilot, opencode, pi
 
 MARKER = "PKM_BATCH"
 

@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from tools.recall import recall
+from agent_memory.recall import recall
 
 
 def note(gold: Path, rel: str, title: str, body: str = "Body sentence. More text.", **fm) -> Path:
@@ -103,7 +103,7 @@ def test_render_noPartialHeaderAndGreedy(tmp_path):
 
 
 def test_render_shortFirstNoteLeavesBudgetForSecond(tmp_path):
-    from tools.notes import Note, render
+    from agent_memory.notes import Note, render
     a = Note("a.md", "A", "d.", "short", {})
     b = Note("b.md", "B", "d.", "word " * 100, {})
     out = render([a, b], 300)

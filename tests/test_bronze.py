@@ -1,6 +1,6 @@
 import duckdb
-from tools.bronze import Message, write_messages
-from tools.cursor import Cursor
+from agent_memory.bronze import Message, write_messages
+from agent_memory.cursor import Cursor
 
 
 def msg(h="claude", ts="2026-10-05T10:00:00Z", **kw):

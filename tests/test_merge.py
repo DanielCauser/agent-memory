@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.merge import merge
+from agent_memory.merge import merge
 
 HERE = Path(__file__).resolve().parent
 FAKE = f"{sys.executable} {HERE / 'fake_merge_cmd.py'}"
@@ -119,10 +119,10 @@ def test_merge_secretInNote_abortsCommit(env):
 def test_merge_writesOnlyUnderGold(env, tmp_path):
     root, fake = env
     add_candidates(root, "c1")
-    plan(fake, {"corrections/no-force-push.md": GOOD_NOTE, str(root / "tools" / "evil.py"): "x=1"})
+    plan(fake, {"corrections/no-force-push.md": GOOD_NOTE, str(root / "pkg" / "evil.py"): "x=1"})
     row = merge(root)
     assert row.status == "error" and "outside" in row.error
-    assert not (root / "tools" / "evil.py").exists()
+    assert not (root / "pkg" / "evil.py").exists()
     assert commits(root) == "1"
 
 
@@ -163,7 +163,7 @@ def call_count(fake):
 
 def test_merge_capTwoBatches_processesFortyLeavesFive(env, monkeypatch):
     root, fake = env
-    import tools.merge as m
+    import agent_memory.merge as m
     real, n = m._run_model, [0]
 
     def run_with_note(cfg, r, prompt):  # a distinct note per batch so each batch commits

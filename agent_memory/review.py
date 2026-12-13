@@ -1,4 +1,4 @@
-"""Trial-week review report: `python -m tools.review --since YYYY-MM-DD` prints Markdown."""
+"""Trial-week review report: `python -m agent_memory.review --since YYYY-MM-DD` prints Markdown."""
 from __future__ import annotations
 
 import argparse
@@ -8,9 +8,9 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from tools.config import load_config
-from tools.merge import _front
-from tools.notes import load_notes
+from agent_memory.config import load_config
+from agent_memory.merge import _front
+from agent_memory.notes import load_notes
 
 STAGES = ("harvest", "extract", "merge", "daily")
 
@@ -88,7 +88,7 @@ def _bronze_session_days(root: Path, since: date) -> dict[str, set[date]] | None
     """Local start days of counted sessions per comparison group, as a list per session.
 
     Returns None when there is no bronze data; raises on query errors. Sessions with any batch row
-    are excluded and sidechain rows are ignored, as in tools/extract.py.
+    are excluded and sidechain rows are ignored, as in agent_memory/extract.py.
     """
     bronze = root / "bronze"
     if not bronze.is_dir() or not any(bronze.rglob("*.parquet")):
@@ -209,7 +209,7 @@ def summarise(since: date, root: Path, today: date | None = None) -> str:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(prog="tools.review")
+    ap = argparse.ArgumentParser(prog="agent_memory.review")
     ap.add_argument("--since", required=True, type=date.fromisoformat, help="YYYY-MM-DD go-live date")
     args = ap.parse_args()
     print(summarise(args.since, load_config().root))

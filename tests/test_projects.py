@@ -2,7 +2,7 @@ import json
 
 import yaml
 
-from tools.projects import MARKER, sync_projects
+from agent_memory.projects import MARKER, sync_projects
 
 
 def _plan(pid, status, repo="/work/repoA", **kw):
@@ -93,7 +93,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tools import projects as projects_mod
+from agent_memory import projects as projects_mod
 
 _FAKE = f"{sys.executable} {Path(__file__).resolve().parent / 'fake_merge_cmd.py'}"
 
@@ -146,7 +146,7 @@ def test_main_dirtyFileOutsideProjects_notCommitted(pkm_root, monkeypatch):
 
 
 def test_main_thenMerge_noUncommittedGuard(pkm_root, monkeypatch, tmp_path_factory):
-    from tools.merge import merge
+    from agent_memory.merge import merge
     _git_root(pkm_root, [_plan("a", "in-progress")], monkeypatch)
     fake = tmp_path_factory.mktemp("fake")
     monkeypatch.setenv("FAKE_DIR", str(fake))

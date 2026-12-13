@@ -24,9 +24,9 @@ if ! mkdir "$LOCK" 2>/dev/null; then
     echo "stale lock (>6h), retaking" >&2
     # atomic takeover: only one mover can win; the loser falls through to the held path
     if mv "$LOCK" "$LOCK.stale.$$" 2>/dev/null; then rm -rf "$LOCK.stale.$$"; fi
-    mkdir "$LOCK" 2>/dev/null || { "$PY" -m tools.daily_summary --offset "$OFFSET" --lock-held; exit 1; }
+    mkdir "$LOCK" 2>/dev/null || { "$PY" -m agent_memory.daily_summary --offset "$OFFSET" --lock-held; exit 1; }
   else
-    "$PY" -m tools.daily_summary --offset "$OFFSET" --lock-held
+    "$PY" -m agent_memory.daily_summary --offset "$OFFSET" --lock-held
     exit 1
   fi
 fi
@@ -52,14 +52,14 @@ run_stage() {
   fi
 }
 
-run_stage harvest "$PY" -m tools.harvest \
-  && run_stage extract "$PY" -m tools.extract \
-  && run_stage projects "$PY" -m tools.projects \
-  && run_stage merge "$PY" -m tools.merge
+run_stage harvest "$PY" -m agent_memory.harvest \
+  && run_stage extract "$PY" -m agent_memory.extract \
+  && run_stage projects "$PY" -m agent_memory.projects \
+  && run_stage merge "$PY" -m agent_memory.merge
 
 if [ -n "$FAILED" ]; then
-  "$PY" -m tools.daily_summary --offset "$OFFSET" --failed "$FAILED" >> "$LOG" 2>&1
+  "$PY" -m agent_memory.daily_summary --offset "$OFFSET" --failed "$FAILED" >> "$LOG" 2>&1
   exit 1
 fi
-"$PY" -m tools.daily_summary --offset "$OFFSET" >> "$LOG" 2>&1
+"$PY" -m agent_memory.daily_summary --offset "$OFFSET" >> "$LOG" 2>&1
 exit $?

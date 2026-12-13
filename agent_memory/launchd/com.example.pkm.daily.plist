@@ -8,7 +8,7 @@
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>__REPO__/tools/daily.sh</string>
+    <string>__REPO__/agent_memory/daily.sh</string>
   </array>
   <key>StartCalendarInterval</key>
   <dict>

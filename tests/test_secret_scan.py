@@ -1,4 +1,4 @@
-from tools.secret_scan import scan
+from agent_memory.secret_scan import scan
 
 
 def test_scan_githubPat_detected():

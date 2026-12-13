@@ -1,5 +1,5 @@
 from tests.test_recall import note
-from tools.eval_recall import score_case, summarise
+from agent_memory.eval_recall import score_case, summarise
 
 
 def test_scoreCase_metricsAndNoUsageLogged(tmp_path):

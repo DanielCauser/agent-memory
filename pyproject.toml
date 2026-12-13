@@ -1,9 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "agent-memory"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = ["duckdb", "pyyaml"]
 
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+pkm = "agent_memory.pkm:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["agent_memory"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = ["slow: builds a wheel; needs build tooling and network"]

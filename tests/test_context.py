@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 from tests.test_recall import note
-from tools.context import context
+from agent_memory.context import context
 
 
 def test_context_matchingRepo_returnsNote(tmp_path):
@@ -38,12 +38,12 @@ def test_context_cappedAt1000(tmp_path):
 
 def test_context_hookJsonShape(pkm_root):
     note(pkm_root / "gold", "info/a.md", "A", "Hi.", category="info", applies_to="[my-repo]")
-    r = subprocess.run([sys.executable, "-m", "tools.pkm", "context", "--cwd", "/x/my-repo", "--hook"],
+    r = subprocess.run([sys.executable, "-m", "agent_memory.pkm", "context", "--cwd", "/x/my-repo", "--hook"],
                        capture_output=True, text=True, cwd=Path(__file__).parent.parent)
     d = json.loads(r.stdout)
     assert d["hookSpecificOutput"]["hookEventName"] == "SessionStart"
     assert "A - Hi." in d["hookSpecificOutput"]["additionalContext"]
-    r = subprocess.run([sys.executable, "-m", "tools.pkm", "context", "--cwd", "/tmp", "--hook"],
+    r = subprocess.run([sys.executable, "-m", "agent_memory.pkm", "context", "--cwd", "/tmp", "--hook"],
                        capture_output=True, text=True, cwd=Path(__file__).parent.parent)
     assert r.stdout == ""
 
@@ -51,7 +51,7 @@ def test_context_hookJsonShape(pkm_root):
 def test_context_batchEnv_silent(pkm_root):
     import os
     note(pkm_root / "gold", "info/a.md", "A", "Hi.", category="info", applies_to="[my-repo]")
-    r = subprocess.run([sys.executable, "-m", "tools.pkm", "context", "--cwd", "/x/my-repo"],
+    r = subprocess.run([sys.executable, "-m", "agent_memory.pkm", "context", "--cwd", "/x/my-repo"],
                        capture_output=True, text=True, cwd=Path(__file__).parent.parent,
                        env={**os.environ, "PKM_BATCH": "1"})
     assert r.stdout == ""

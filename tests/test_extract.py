@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from tools.bronze import Message, write_messages
-from tools.extract import extract, parse_reply
+from agent_memory.bronze import Message, write_messages
+from agent_memory.extract import extract, parse_reply
 
 HERE = Path(__file__).resolve().parent
 FAKE = f"{sys.executable} {HERE / 'fake_extract_cmd.py'}"
@@ -163,7 +163,7 @@ def test_extract_newestSessionFirst(pkm_root, monkeypatch, tmp_path):
 CRASH_SCRIPT = """
 import sys
 from pathlib import Path
-from tools.extract import extract
+from agent_memory.extract import extract
 extract(Path(sys.argv[1]), lm_check=lambda: True)
 """
 
@@ -243,7 +243,7 @@ def test_extract_snippetCappedAt300(pkm_root, monkeypatch, tmp_path):
 
 
 def test_cueLines_picksRuleLikeUserMessagesOnly():
-    from tools.extract import cue_lines
+    from agent_memory.extract import cue_lines
     chunk = "\n".join([
         "[0] user: can you check the status",
         "[1] assistant: You should never do that, always check first",

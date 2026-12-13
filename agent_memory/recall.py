@@ -5,7 +5,7 @@ import os
 import re
 from pathlib import Path
 
-from tools.notes import Note, load_notes, log_usage, recency, render
+from agent_memory.notes import Note, load_notes, log_usage, recency, render
 
 
 STOP = {"the", "and", "for", "what", "am", "on", "with", "how", "my", "are", "is", "working"}

@@ -22,9 +22,9 @@ import tempfile
 from pathlib import Path
 from typing import Iterator
 
-from tools.bronze import Message
-from tools.cursor import Cursor
-from tools.readers._common import dumps, is_quiet, iso
+from agent_memory.bronze import Message
+from agent_memory.cursor import Cursor
+from agent_memory.readers._common import dumps, is_quiet, iso
 
 HARNESS = "opencode"
 

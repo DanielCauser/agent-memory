@@ -1,6 +1,6 @@
 """Real-model scorecard for extraction. Runs in a throwaway root; never touches real silver state.
 
-  python -m tools.scorecard fixtures                run tests/fixtures/sessions/*.json
+  python -m agent_memory.scorecard fixtures                run tests/fixtures/sessions/*.json
 
 Match rule (deterministic): an expected item matches a candidate of the same category whose claim
 or snippet contains any of its `any` keywords (case-insensitive). Candidates matching nothing are
@@ -15,8 +15,9 @@ import tempfile
 import time
 from pathlib import Path
 
-from tools.bronze import Message, write_messages
-from tools.extract import extract
+from agent_memory.bronze import Message, write_messages
+from agent_memory.extract import extract
+from agent_memory.resources import data_text
 
 REPO = Path(__file__).resolve().parent.parent
 FIX = REPO / "tests" / "fixtures"
@@ -41,7 +42,7 @@ def _hit(c: dict, exp: dict, soft: bool = False) -> bool:
 
 def _tmp_root() -> Path:
     root = Path(tempfile.mkdtemp(prefix="pkm-score-"))
-    shutil.copy(REPO / "config.toml", root / "config.toml")
+    (root / "config.toml").write_text(data_text("config.template.toml"))
     return root
 
 

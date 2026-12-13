@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from tools.config import load_config
+from agent_memory.config import load_config
 
 REPO = Path(__file__).resolve().parent.parent
 

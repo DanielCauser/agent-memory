@@ -23,7 +23,7 @@ def scan(text: str, denylist: list[str] | None = None) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    from tools.config import load_config
+    from agent_memory.config import load_config
 
     deny_file = load_config().root / ".state" / "denylist.txt"
     denylist = deny_file.read_text().splitlines() if deny_file.exists() else []

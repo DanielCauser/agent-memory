@@ -2,8 +2,8 @@ import json
 import subprocess
 from datetime import date
 
-from tools.bronze import Message, write_messages
-from tools.review import summarise
+from agent_memory.bronze import Message, write_messages
+from agent_memory.review import summarise
 
 SINCE = date(2026, 11, 15)
 

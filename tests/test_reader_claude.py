@@ -3,8 +3,8 @@ import shutil
 import time
 from pathlib import Path
 
-from tools.cursor import Cursor
-from tools.readers import claude_code
+from agent_memory.cursor import Cursor
+from agent_memory.readers import claude_code
 
 FIX = Path(__file__).parent / "fixtures" / "claude"
 FUTURE = time.time() + 10 * 3600  # "now" far enough ahead that fixtures are quiet

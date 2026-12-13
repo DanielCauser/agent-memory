@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from tools.merge import _front
+from agent_memory.merge import _front
 
 EXCLUDED_DIRS = {"_dashboards", "archive"}
 EXCLUDED_STATUS = {"superseded", "archived", "done", "complete", "completed"}

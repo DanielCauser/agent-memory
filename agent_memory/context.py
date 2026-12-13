@@ -4,7 +4,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from tools.notes import load_notes, log_usage, recency, render
+from agent_memory.notes import load_notes, log_usage, recency, render
 
 ORDER = {"correction": 0, "preference": 1, "info": 2, "project": 3}
 ACTIVE_PROJECT = {"in-progress", "planned"}

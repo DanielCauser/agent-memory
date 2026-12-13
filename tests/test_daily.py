@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
-DAILY = REPO / "tools" / "daily.sh"
-PLIST = REPO / "tools" / "launchd" / "com.example.pkm.daily.plist"
+DAILY = REPO / "agent_memory" / "daily.sh"
+PLIST = REPO / "agent_memory" / "launchd" / "com.example.pkm.daily.plist"
 
 
 class _Ok(BaseHTTPRequestHandler):
@@ -203,7 +203,7 @@ def test_projects_registryEnvOverride(pkm_root, monkeypatch, tmp_path):
     reg = tmp_path / "index.json"
     reg.write_text(json.dumps({"plans": [{"id": "p1", "status": "planned", "title": "T"}]}))
     monkeypatch.setenv("PKM_REGISTRY", str(reg))
-    from tools import projects
+    from agent_memory import projects
     assert projects.main() == 0
     assert (pkm_root / "gold" / "projects" / "p1.md").exists()
 
@@ -219,6 +219,6 @@ def test_plist_hasRequiredKeys():
     d = plistlib.loads(PLIST.read_bytes())
     root = "__REPO__"  # placeholder; the README install step substitutes the clone path
     assert d["Label"] == "com.example.pkm.daily"
-    assert d["ProgramArguments"] == ["/bin/bash", "-lc", f"{root}/tools/daily.sh"]
+    assert d["ProgramArguments"] == ["/bin/bash", "-lc", f"{root}/agent_memory/daily.sh"]
     assert d["StartCalendarInterval"] == {"Hour": 7, "Minute": 30}
     assert d["StandardOutPath"] == d["StandardErrorPath"] == f"{root}/.state/logs/launchd.log"

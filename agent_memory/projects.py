@@ -19,8 +19,8 @@ from pathlib import Path
 
 import yaml
 
-from tools.config import load_config
-from tools.extract import scope_for
+from agent_memory.config import load_config
+from agent_memory.extract import scope_for
 
 MARKER = "<!-- merged-context -->"
 ACTIVE = {"in-progress", "planned"}
@@ -98,7 +98,7 @@ def sync_projects(registry: Path, gold: Path) -> SyncResult:
 
 def _commit_sync(root: Path, r: SyncResult) -> None:
     """Commit only gold/projects so merge's clean-gold guard passes. No-op when nothing changed."""
-    from tools.merge import _git  # lazy: merge imports MARKER from this module
+    from agent_memory.merge import _git  # lazy: merge imports MARKER from this module
 
     if not _git(root, "status", "--porcelain", "-uall", "--", "gold/projects", check=False).strip():
         return

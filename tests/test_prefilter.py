@@ -1,4 +1,4 @@
-from tools.prefilter import chunks, session_text
+from agent_memory.prefilter import chunks, session_text
 
 
 def row(seq, role, text="", tool_name=None, tool_output=None):

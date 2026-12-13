@@ -3,8 +3,8 @@ import sqlite3
 import time
 from pathlib import Path
 
-from tools.cursor import Cursor
-from tools.readers import opencode
+from agent_memory.cursor import Cursor
+from agent_memory.readers import opencode
 
 NOW_MS = int((time.time() - 10 * 3600) * 1000)  # a session last touched 10h ago
 FUTURE = time.time()

@@ -28,13 +28,13 @@ from pathlib import Path
 
 import yaml
 
-from tools.config import load_config
-from tools.cursor import Cursor
-from tools.harvest import RunRow
-from tools.projects import MARKER
-from tools.secret_scan import scan
+from agent_memory.config import load_config
+from agent_memory.resources import data_text
+from agent_memory.cursor import Cursor
+from agent_memory.harvest import RunRow
+from agent_memory.projects import MARKER
+from agent_memory.secret_scan import scan
 
-PROMPT = Path(__file__).parent / "prompts" / "merge.md"
 BATCH = 20
 TIMEOUT = 1500
 SNIPPET_MAX = 300
@@ -123,12 +123,12 @@ def _index(gold: Path) -> str:
 
 
 def _prompt(root: Path, batch: list[dict]) -> str:
-    rubric = (root / "curation-rubric.md").read_text()
+    rubric = data_text("curation-rubric.md")
     idx, projects = _index(root / "gold")
     slim = [{"id": c["id"], "category": c.get("category"), "scope": c.get("scope"), "project": c.get("project"),
              "confidence": c.get("confidence"), "claim": c.get("claim"),
              "snippet": str((c.get("evidence") or {}).get("snippet", ""))[:SNIPPET_MAX]} for c in batch]
-    return (PROMPT.read_text().replace("{{rubric}}", rubric).replace("{{index}}", idx)
+    return (data_text("prompts/merge.md").replace("{{rubric}}", rubric).replace("{{index}}", idx)
             .replace("{{projects}}", projects).replace("{{today}}", date.today().isoformat())
             .replace("{{candidates}}", "\n".join(json.dumps(s) for s in slim)))
 

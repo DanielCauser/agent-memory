@@ -3,8 +3,8 @@ import shutil
 import time
 from pathlib import Path
 
-from tools.cursor import Cursor
-from tools.readers import pi
+from agent_memory.cursor import Cursor
+from agent_memory.readers import pi
 
 FIX = Path(__file__).parent / "fixtures" / "pi"
 FUTURE = time.time() + 10 * 3600
