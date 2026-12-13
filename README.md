@@ -172,7 +172,7 @@ Your notes live in a vault. The default vault is `~/.agent-memory`. The code and
 
 The tool picks the vault in this order: the `--root` option, the `PKM_ROOT` variable, then `~/.agent-memory`. It never uses the code folder.
 
-The vault has its own git repo. `pkm init` creates it with no remote. agent-memory never adds a git remote. The vault `.gitignore` tracks only `gold/`, `config.toml` and `.gitignore`. Raw sessions in `bronze/` and candidates in `silver/` stay out of git.
+The vault has its own git repo. `pkm init` creates it with no remote. agent-memory never adds a git remote. The vault `.gitignore` tracks only `gold/`, `config.toml` and `.gitignore`. Raw sessions in `bronze/` and candidates in `silver/` stay out of git. If git `core.hooksPath` points to another folder, the pre-push hook does not run. `pkm init` and `pkm doctor` warn about this.
 
 The guard keeps your notes away from this project and from public hosts. It stops `pkm init`, `pkm run`, merge and `pkm schedule install` in four cases:
 
@@ -219,7 +219,7 @@ The dry run lists the notes to convert and changes nothing. The real run convert
 
 `pkm migrate` lists the code files left in the vault, such as the `tools`, `bin` and `tests` folders, `.venv` and `pyproject.toml`. Remove all of them yourself, so the vault holds notes only. Nothing is deleted automatically. Only `pyproject.toml` triggers the guard: while it is in the vault, merge is blocked.
 
-`pkm migrate` refuses to run if `gold/` has uncommitted changes, or if the git index has staged changes outside `gold/`. Commit or discard them first.
+`pkm migrate` refuses to run if `gold/` has uncommitted changes, or if the git index has staged changes outside `gold/`. Commit or discard them first. `--dry-run` changes nothing and skips these checks.
 
 ## Limits
 
@@ -244,7 +244,7 @@ python3 -m venv .venv
 
 Do not use a checkout as your vault. The guard blocks it.
 
-Quality tools: `python -m agent_memory.eval_recall` scores `pkm recall` on labelled cases (see `eval/recall_cases.example.toml`). `python -m agent_memory.scorecard fixtures` runs your extract model on the session fixtures. `python -m agent_memory.review --since YYYY-MM-DD` prints a report of runs and recall usage.
+Quality tools: `python -m agent_memory.eval_recall` scores `pkm recall` on labelled cases (see `eval/recall_cases.example.toml`). `python -m agent_memory.scorecard fixtures` runs your extract model on the session fixtures. Run it from a checkout, because the fixtures are not in the installed package. `python -m agent_memory.review --since YYYY-MM-DD` prints a report of runs and recall usage.
 
 ## Licence
 

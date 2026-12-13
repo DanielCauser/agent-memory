@@ -19,7 +19,7 @@ Ask these six questions. Wait for the answers before step 3.
 3. Which harness should read the notes back: `claude`, `codex`, `opencode`, `pi` or Copilot CLI? It can differ from question 1. Copilot CLI needs no hook step.
 4. May I paste the text from `pkm instructions` and `pkm hook` into your instruction file or settings?
 5. Do you want a private git remote for the vault? If yes, you add the remote yourself. You also list its URL in `allowed_remotes` in `~/.agent-memory/config.toml`. I will do neither.
-6. Run the first harvest now? It reads your last 60 days of sessions. It sends full transcripts to your extract model. It sends candidate lessons, snippets, the rubric and an index of your notes to your merge model.
+6. Run the first harvest now? It reads your last 60 days of sessions. It sends full transcripts to your extract model. It sends candidate lessons, snippets, the rubric and an index of your notes to your merge model. The merge model can read every note in `gold/`.
 
 ## Steps
 

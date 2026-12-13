@@ -80,6 +80,10 @@ To run all stages, use `pkm run`. There is no `pkm` command for a single stage. 
 
 A stage run by hand does not take the lock. Extract and merge set `PKM_BATCH=1` for every model call themselves. Their prompts also start with a `PKM_BATCH` line. Harvest uses that line to mark the sessions these calls create, and extract skips them. You do not need to export anything.
 
+## The schedule on Linux
+
+The systemd user timer does not run while you are logged out. To run it then, enable linger: `loginctl enable-linger $USER`. The timer sets `Persistent=true`. If the machine was off or you were logged out, the missed run starts at your next login.
+
 ## The lock
 
 `pkm run` creates the folder `.state/lock` at the start and removes it at the end. If another run finds the lock, it records `skipped: lock held` and exits with code 1.

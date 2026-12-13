@@ -113,7 +113,8 @@ def test_removeDarwin(vault, tmp_path):
 
 def test_installSystemd(vault, tmp_path):
     home, run = tmp_path / "h", FakeRun()
-    install(vault, at="22:15", run=run, home=home, platform="linux")
+    msg = install(vault, at="22:15", run=run, home=home, platform="linux")
+    assert "enable-linger" in msg
     d = home / ".config/systemd/user"
     assert (d / "agent-memory.service").is_file() and "22:15" in (d / "agent-memory.timer").read_text()
     assert ["systemctl", "--user", "enable", "--now", "agent-memory.timer"] in run.calls

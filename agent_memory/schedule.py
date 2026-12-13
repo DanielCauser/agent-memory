@@ -150,7 +150,9 @@ def install(root: Path, at: str = "07:30", run=subprocess.run, *,
             if r.returncode != 0:
                 raise ScheduleError(f"systemctl {cmd[0]} failed: {(r.stderr or '').strip()}")
         return (f"Scheduled daily at {hhmm} with a systemd user timer. "
-                f"Log: run `journalctl --user -u {UNIT}.service`.")
+                f"Log: run `journalctl --user -u {UNIT}.service`.\n"
+                "The timer does not run while you are logged out. "
+                "To change that, run `loginctl enable-linger $USER`.")
     kept, _ = _crontab(run)
     _write_crontab(run, [*kept, render_cron(pkm, root, when)])
     return f"Scheduled daily at {hhmm} with cron. Log: {_log(root, 'cron.log')}"

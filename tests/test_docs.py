@@ -165,3 +165,17 @@ def test_guard_and_privacy_statements_are_accurate():
     assert "never sees transcripts" in readme.lower()
     assert "Only `pyproject.toml` triggers the guard" in readme
     assert "cannot override rule 3" in readme
+
+
+def test_agent_setup_consent_mentions_merge_model_reads_gold():
+    text = _text(REPO / "docs" / "AGENT-SETUP.md")
+    assert "merge model can read every note in `gold/`" in text
+
+
+def test_config_template_does_not_claim_pi_example():
+    text = (REPO / "agent_memory" / "data" / "config.template.toml").read_text()
+    assert "This example uses pi" not in text
+
+
+def test_scorecard_docs_say_checkout_needed():
+    assert "from a checkout" in _text(README)

@@ -1,6 +1,6 @@
 """Real-model scorecard for extraction. Runs in a throwaway root; never touches real silver state.
 
-  python -m agent_memory.scorecard fixtures                run tests/fixtures/sessions/*.json
+  python -m agent_memory.scorecard fixtures                run tests/fixtures/sessions/*.json (from a checkout)
 
 Match rule (deterministic): an expected item matches a candidate of the same category whose claim
 or snippet contains any of its `any` keywords (case-insensitive). Candidates matching nothing are
