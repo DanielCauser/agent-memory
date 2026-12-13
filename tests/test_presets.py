@@ -1,0 +1,85 @@
+import json
+import re
+import shlex
+
+import pytest
+
+from agent_memory import presets
+from agent_memory.presets import PRESETS, Preset, allowlist_snippet, preset_names
+
+FORBIDDEN = ["--dangerously-skip-permissions", "bypassPermissions", "danger-full-access", "--yolo", "--full-auto"]
+
+
+def _all_text():
+    for name, p in PRESETS.items():
+        yield p.extract_cmd
+        yield p.merge_cmd
+        yield p.hook_doc
+        yield allowlist_snippet(name)
+
+
+def test_presets_allHarnessesPresent():
+    assert set(PRESETS) == {"claude", "codex", "opencode", "pi"}
+    assert preset_names() == ["claude", "codex", "opencode", "pi"]
+    assert all(isinstance(p, Preset) for p in PRESETS.values())
+
+
+def test_presets_mergeAllowsEditsOnly():
+    assert "acceptEdits" in PRESETS["claude"].merge_cmd
+    assert "workspace-write" in PRESETS["codex"].merge_cmd
+    for text in _all_text():
+        for bad in FORBIDDEN:
+            assert bad not in text
+
+
+def test_presets_frozen():
+    with pytest.raises(Exception):
+        PRESETS["claude"].binary = "x"
+
+
+@pytest.mark.parametrize("name", ["claude", "codex", "opencode", "pi"])
+def test_presets_cmdsParseAndStartWithBinary(name):
+    p = PRESETS[name]
+    assert p.binary
+    for cmd in (p.extract_cmd, p.merge_cmd):
+        assert shlex.split(cmd)[0] == p.binary
+    assert p.hook_doc.strip()
+
+
+def test_presets_claudeExtractNoToolsNoSession():
+    argv = shlex.split(PRESETS["claude"].extract_cmd)
+    assert "--no-session-persistence" in argv
+    assert argv[argv.index("--tools") + 1] == ""
+    assert "--model" in argv and "haiku" in argv
+
+
+def test_presets_claudeHookDocHasJson():
+    doc = PRESETS["claude"].hook_doc
+    m = re.search(r"\{.*\}", doc, re.S)
+    data = json.loads(m.group(0))
+    assert "SessionStart" in data["hooks"]
+    assert "pkm context" in data["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+    assert "~/.claude/CLAUDE.md" in doc
+
+
+def test_presets_hookDocInstructionFiles():
+    assert "~/.codex/AGENTS.md" in PRESETS["codex"].hook_doc
+    assert "~/.config/opencode/AGENTS.md" in PRESETS["opencode"].hook_doc
+    assert "~/.pi/agent/AGENTS.md" in PRESETS["pi"].hook_doc
+
+
+def test_allowlistSnippet_claude():
+    s = allowlist_snippet("claude")
+    assert "Bash(pkm recall:*)" in s and "Bash(pkm context:*)" in s
+    assert "permissions" in json.loads(s)
+
+
+def test_allowlistSnippet_others_nonempty_and_unknown_raises():
+    for n in ("codex", "opencode", "pi"):
+        assert "pkm" in allowlist_snippet(n)
+    with pytest.raises(KeyError):
+        allowlist_snippet("nope")
+
+
+def test_import_has_no_side_effects():
+    assert presets.PRESETS is PRESETS
