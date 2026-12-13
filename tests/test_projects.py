@@ -41,7 +41,8 @@ def test_sync_inactiveStatusesArchived(pkm_root):
     assert (gold / "projects" / "archive" / "a.md").exists()
     assert not (gold / "projects" / "a.md").exists()
     assert not (gold / "projects" / "archive" / "c.md").exists()  # never had a note
-    assert _front(gold / "projects" / "archive" / "a.md")["status"] == "completed"
+    f = _front(gold / "projects" / "archive" / "a.md")
+    assert f["status"] == "deprecated" and f["plan_status"] == "completed"
 
 
 def test_sync_preservesMergedContext(pkm_root):
@@ -53,7 +54,7 @@ def test_sync_preservesMergedContext(pkm_root):
     r = sync_projects(reg, gold)
     assert r.updated == ["a"]
     assert "Merged prose here." in p.read_text()
-    assert _front(p)["status"] == "planned"
+    assert _front(p)["status"] == "stable" and _front(p)["plan_status"] == "planned"
     reg.write_text(json.dumps({"plans": [_plan("a", "done")]}))
     sync_projects(reg, gold)
     assert "Merged prose here." in (gold / "projects" / "archive" / "a.md").read_text()
@@ -82,10 +83,64 @@ def test_sync_propertiesValidYaml(pkm_root):
     sync_projects(reg, gold)
     text = (gold / "projects" / "a.md").read_text()
     f = _front(gold / "projects" / "a.md")
-    for k in ("category", "scope", "status", "plan_id", "repo", "branch", "worktree", "plan_file", "updated", "applies_to"):
+    for k in ("type", "title", "description", "tags", "generated", "category", "scope", "status", "plan_status",
+              "plan_id", "repo", "branch", "worktree", "plan_file", "applies_to"):
         assert k in f
+    assert "updated" not in f and f["title"] == "Weird: title # with 'quotes' \"x\""
     assert f["category"] == "project" and f["branch"] == "b: c"
     assert MARKER in text
+
+
+def test_projectNote_isOkfConformant(pkm_root):
+    from agent_memory import okf
+    reg, gold = _setup(pkm_root, [_plan("a", "in-progress"), _plan("b", "planned")])
+    sync_projects(reg, gold)
+    reg.write_text(json.dumps({"plans": [_plan("a", "in-progress"), _plan("b", "completed")]}))
+    sync_projects(reg, gold)
+    okf.write_index(gold)
+    assert okf.check_bundle(gold) == []
+    a = _front(gold / "projects" / "a.md")
+    assert a["type"] == "Project" and a["status"] == "stable" and a["tags"] == ["repoA"]
+    assert a["generated"] == {"by": "agent-memory/projects", "at": "2026-11-01T00:00:00Z"}
+    assert a["description"] == "Plan a: Title a"
+    b = _front(gold / "projects" / "archive" / "b.md")
+    assert b["status"] == "deprecated" and b["type"] == "Project"
+
+
+def test_sync_secondRun_changedEmptyAndBytesIdentical(pkm_root):
+    reg, gold = _setup(pkm_root, [_plan("a", "in-progress", updated="2026-11-01")])
+    sync_projects(reg, gold)
+    before = (gold / "projects" / "a.md").read_bytes()
+    assert _front(gold / "projects" / "a.md")["generated"]["at"] == "2026-11-01T00:00:00Z"
+    r = sync_projects(reg, gold)
+    assert (r.created, r.updated, r.archived) == ([], [], [])
+    assert (gold / "projects" / "a.md").read_bytes() == before
+
+
+def test_sync_noUpdated_reusesExistingGeneratedAt(pkm_root):
+    plan = _plan("a", "in-progress")
+    del plan["updated"]
+    reg, gold = _setup(pkm_root, [plan])
+    sync_projects(reg, gold)
+    before = (gold / "projects" / "a.md").read_bytes()
+    r = sync_projects(reg, gold)
+    assert r.updated == [] and (gold / "projects" / "a.md").read_bytes() == before
+
+
+def test_projectNote_showsInContextForMatchingCwd(pkm_root, tmp_path):
+    from agent_memory.context import context
+    reg, gold = _setup(pkm_root, [_plan("a", "in-progress")])
+    sync_projects(reg, gold)
+    cwd = tmp_path / "home" / "repoA"
+    cwd.mkdir(parents=True)
+    assert "Title a" in context(cwd, gold, home=tmp_path / "home")
+
+
+def test_main_refreshesIndex(pkm_root, monkeypatch):
+    _git_root(pkm_root, [_plan("a", "in-progress")], monkeypatch)
+    projects_mod.main()
+    assert "/projects/a.md" in (pkm_root / "gold" / "index.md").read_text()
+    assert _g(pkm_root, "status", "--porcelain", "gold").strip() == ""
 
 
 # --- main() commits the project note sync (so merge's clean-gold guard passes) ---
@@ -142,7 +197,7 @@ def test_main_dirtyFileOutsideProjects_notCommitted(pkm_root, monkeypatch):
     (pkm_root / "gold" / "info" / "x.md").write_text("dirty")
     projects_mod.main()
     assert "gold/info/x.md" in _g(pkm_root, "status", "--porcelain", "-uall", "gold")
-    assert "x.md" not in _g(pkm_root, "show", "--stat", "--format=", "HEAD")
+    assert "info/x.md" not in _g(pkm_root, "show", "--stat", "--format=", "HEAD")
 
 
 def test_main_thenMerge_noUncommittedGuard(pkm_root, monkeypatch, tmp_path_factory):
