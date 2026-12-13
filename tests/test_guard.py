@@ -116,3 +116,64 @@ def test_cli_prePush_blocksUpstream(tmp_path, capsys):
 
 def test_cli_guard_safeVault(tmp_path):
     assert main(["--root", str(tmp_path), "guard"]) == 0
+
+
+@pytest.mark.parametrize("url", [
+    "ssh://git@ssh.github.com:443/DanielCauser/agent-memory.git",
+    "https://www.github.com/DanielCauser/agent-memory",
+    "https://github.com./DanielCauser/agent-memory",
+    "https://user:p@ss@github.com/DanielCauser/agent-memory",
+    "https://github.com/DanielCauser/agent-memory.GIT",
+    "https://github.com/DanielCauser/agent-memory.git.git",
+    "git@ssh.github.com:DanielCauser/agent-memory.git",
+])
+def test_pushUrl_upstreamAliasesBlocked(url):
+    assert "upstream-remote" in _codes(check_push_url(url, [url]))
+
+
+@pytest.mark.parametrize("url", [
+    "https://www.github.com/me/v",
+    "https://github.com./me/v",
+    "ssh://git@ssh.github.com:443/me/v.git",
+    "https://user:p@ss@github.com/me/v",
+    "https://foo.github.com/me/v",
+])
+def test_pushUrl_publicAliasesNeedOptIn(url):
+    assert "public-remote" in _codes(check_push_url(url, []))
+
+
+def test_checkVault_pushurlUpstream(tmp_path):
+    _git_remote(tmp_path / "v", "https://git.example.com/me/vault.git")
+    subprocess.run(["git", "-C", str(tmp_path / "v"), "config", "remote.origin.pushurl", UPSTREAM],
+                   check=True)
+    assert "upstream-remote" in _codes(check_vault(tmp_path / "v", []))
+
+
+def test_checkVault_gitFailureFailsClosed(tmp_path, monkeypatch):
+    _git_remote(tmp_path / "v", "https://git.example.com/me/vault.git")
+    import agent_memory.guard as g
+
+    def boom(*a, **k):
+        raise FileNotFoundError("git")
+    monkeypatch.setattr(g.subprocess, "run", boom)
+    assert "git-error" in _codes(check_vault(tmp_path / "v", []))
+
+
+def test_checkVault_gitNonZeroFailsClosed(tmp_path, monkeypatch):
+    _git_remote(tmp_path / "v", "https://git.example.com/me/vault.git")
+    import agent_memory.guard as g
+    monkeypatch.setattr(g.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 128, "", "dubious"))
+    assert "git-error" in _codes(check_vault(tmp_path / "v", []))
+
+
+@pytest.mark.parametrize("name", ["Agent_Memory", "agent_memory", "agent.memory", "AGENT--memory"])
+def test_checkVault_pep503Names(tmp_path, name):
+    _pyproject(tmp_path / "co", name=name)
+    (tmp_path / "co" / "v").mkdir()
+    assert "inside-checkout" in _codes(check_vault(tmp_path / "co" / "v", []))
+
+
+def test_messages_redactCredentials():
+    msgs = check_push_url("https://user:s3cret@github.com/DanielCauser/agent-memory", [])
+    msgs += check_push_url("https://user:tok@en@github.com/me/v", [])
+    assert msgs and all("s3cret" not in m and "tok@en" not in m and "user:" not in m for m in msgs)
