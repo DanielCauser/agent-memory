@@ -104,6 +104,41 @@ def test_init_twiceReinstallsMissingHook(tmp_path):
     assert os.access(hook, os.X_OK)
 
 
+def test_init_existingVault_unsafeRemoteRefused(tmp_path):
+    root = tmp_path / "v"
+    init_vault(root)
+    git(root, "remote", "add", "origin", UPSTREAM)
+    with pytest.raises(InitError, match="upstream-remote"):
+        init_vault(root)
+    assert main(["--root", str(root), "init"]) == 1
+
+
+def test_init_existingVault_staleHookRewritten(tmp_path):
+    root = tmp_path / "v"
+    init_vault(root)
+    hook = root / ".git" / "hooks" / "pre-push"
+    expected = hook.read_text()
+    hook.write_text("#!/bin/sh\nexit 0\n")
+    hook.chmod(0o644)
+    assert init_vault(root) == []
+    assert hook.read_text() == expected
+    assert os.access(hook, os.X_OK)
+
+
+def test_init_existingVault_noGitRepoRefused(tmp_path):
+    root = tmp_path / "v"
+    init_vault(root)
+    import shutil
+    shutil.rmtree(root / ".git")
+    with pytest.raises(InitError, match="no git repository"):
+        init_vault(root)
+
+
+def test_hookTemplate_failsClosedComment():
+    from agent_memory.resources import data_text
+    assert "fail closed" in data_text("pre-push")
+
+
 def test_init_refusesUnrelatedNonEmptyDir(tmp_path):
     root = tmp_path / "docs"
     root.mkdir()

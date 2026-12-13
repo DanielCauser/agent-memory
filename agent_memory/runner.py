@@ -91,9 +91,27 @@ def _stages() -> list:
             ("projects", projects.main), ("merge", lambda: merge.main([]))]
 
 
+def _check_root(root: Path) -> list[str]:
+    """Return reasons the root is not a safe vault. Empty list means go."""
+    from agent_memory.config import load_config
+    from agent_memory.guard import check_vault
+    if not ((root / "config.toml").is_file() and (root / "gold" / "index.md").is_file()):
+        return [f"Not a vault: {root}. Run `pkm init`."]
+    try:
+        cfg = load_config(root)
+    except Exception as e:  # noqa: BLE001
+        return [f"Bad config in {root / 'config.toml'}: {e}. Fix the file."]
+    return check_vault(root, cfg.allowed_remotes)
+
+
 def run_pipeline(root: Path) -> int:
     from agent_memory.daily_summary import summarize
-    root = Path(root)
+    root = Path(root).expanduser().resolve()
+    problems = _check_root(root)
+    if problems:
+        for p in problems:
+            print(p, file=sys.stderr)
+        return 1
     state = root / ".state"
     logs = state / "logs"
     logs.mkdir(parents=True, exist_ok=True)
@@ -118,7 +136,11 @@ def run_pipeline(root: Path) -> int:
                         print(f"=== {now()} {name}", flush=True)
                         try:
                             rc = fn()
-                        except Exception:  # noqa: BLE001
+                        except KeyboardInterrupt:
+                            print(f"stage {name} interrupted", flush=True)
+                            summarize(root, offset, failed=name)
+                            raise
+                        except BaseException:  # noqa: BLE001  (SystemExit counts as a failed stage)
                             traceback.print_exc()
                             rc = 1
                         if rc:

@@ -46,6 +46,8 @@ def env(pkm_root, tmp_path_factory, monkeypatch):
         monkeypatch.setenv(k, v)
     monkeypatch.delenv("PKM_EXTRA_PATH", raising=False)
     (pkm_root / "config.toml").write_text('extract_cmd = "pi -p"\nmerge_cmd = "claude -p"\n')
+    (pkm_root / "gold").mkdir()
+    (pkm_root / "gold" / "index.md").write_text("# index\n")
     return pkm_root, fake, monkeypatch
 
 
@@ -222,6 +224,52 @@ def test_run_candidates_mergeRunsWithBatchEnvAndNoApiKey(env, lm_up):
     assert run_pipeline(root) == 0
     assert calls(fake) and all(c == "claude 1 key=unset" for c in calls(fake))
     assert rows(root)[-1]["status"] == "ok"
+
+
+def test_run_nonVaultRoot_refusedAndUntouched(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "h"))
+    root = tmp_path / "plain"
+    root.mkdir()
+    (root / "f.txt").write_text("x")
+    monkeypatch.setattr(runner, "_stages", lambda: pytest.fail("no stage may run"))
+    assert run_pipeline(root) == 1
+    assert sorted(p.name for p in root.rglob("*")) == ["f.txt"]
+    missing = tmp_path / "absent"
+    assert run_pipeline(missing) == 1
+    assert not missing.exists()
+
+
+def test_run_nonVault_messageSaysInit(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "h"))
+    assert run_pipeline(tmp_path / "nope") == 1
+    assert "Not a vault" in capsys.readouterr().err
+
+
+def test_run_upstreamRemote_refusedNoStageCalled(env, monkeypatch):
+    from agent_memory.guard import UPSTREAM
+    root, fake, mp = env
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "remote", "add", "origin", UPSTREAM], check=True)
+    mp.setattr(runner, "_stages", lambda: pytest.fail("no stage may run"))
+    assert run_pipeline(root) == 1
+    assert not (root / ".state").exists()
+
+
+def test_run_baseExceptions_summaryWrittenLockReleased(env):
+    root, fake, mp = env
+    mp.setattr(runner, "_stages", lambda: [("harvest", lambda: (_ for _ in ()).throw(SystemExit(3)))])
+    assert run_pipeline(root) == 1
+    assert rows(root)[-1]["error"] == "harvest failed"
+    assert not (root / ".state" / "lock").exists()
+
+    def intr():
+        raise KeyboardInterrupt
+
+    mp.setattr(runner, "_stages", lambda: [("harvest", intr)])
+    with pytest.raises(KeyboardInterrupt):
+        run_pipeline(root)
+    assert [r["status"] for r in rows(root)] == ["error", "error"]
+    assert not (root / ".state" / "lock").exists()
 
 
 def test_projects_registryEnvOverride(pkm_root, monkeypatch, tmp_path):

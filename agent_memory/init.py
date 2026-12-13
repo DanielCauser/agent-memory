@@ -1,6 +1,7 @@
 """`pkm init`: create a vault (config, gold bundle, git repo, pre-push hook, first commit)."""
 from __future__ import annotations
 
+import os
 import re
 import shlex
 import shutil
@@ -8,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from agent_memory.config import load_config
 from agent_memory.guard import check_vault, protected_folder
 from agent_memory.okf import append_log, now_iso, write_index
 from agent_memory.presets import PRESETS
@@ -48,11 +50,15 @@ def _config_text(harness: str) -> str:
     return "\n".join(out) + "\n"
 
 
+def _hook_text(root: Path) -> str:
+    return (data_text("pre-push").replace("__PKM__", _pkm_cmd())
+            .replace("__ROOT__", shlex.quote(str(root))))
+
+
 def _install_hook(root: Path) -> None:
     hook = root / ".git" / "hooks" / "pre-push"
     hook.parent.mkdir(parents=True, exist_ok=True)
-    hook.write_text(data_text("pre-push").replace("__PKM__", _pkm_cmd())
-                    .replace("__ROOT__", shlex.quote(str(root))))
+    hook.write_text(_hook_text(root))
     hook.chmod(0o755)
 
 
@@ -70,7 +76,18 @@ def init_vault(root: Path, harness: str = "claude") -> list[str]:
         raise InitError(f"Unknown harness '{harness}'. Choose one of: {', '.join(sorted(PRESETS))}.")
     root = Path(root).expanduser().resolve()
     if root.is_dir() and _is_vault(root):
-        if (root / ".git").exists() and not (root / ".git" / "hooks" / "pre-push").exists():
+        try:
+            allowed = load_config(root).allowed_remotes
+        except Exception:  # noqa: BLE001  (malformed config: no allowlist)
+            allowed = []
+        problems = check_vault(root, allowed)
+        if problems:
+            raise InitError("The vault is not safe:\n" + "\n".join(f"- {p}" for p in problems))
+        if not (root / ".git").exists():
+            raise InitError(f"The vault at {root} has no git repository. "
+                            "Run `git init` there, then run `pkm init` again.")
+        hook = root / ".git" / "hooks" / "pre-push"
+        if not hook.is_file() or hook.read_text() != _hook_text(root) or not os.access(hook, os.X_OK):
             _install_hook(root)
         return []
     if shutil.which("git") is None:
