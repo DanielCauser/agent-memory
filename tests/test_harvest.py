@@ -83,3 +83,24 @@ def test_harvest_backfillWindowRespected(tmp_path):
 def test_harvest_missingSourceSkipped(tmp_path):
     r = harvest(tmp_path / "root", NOW, {"x": (broken, tmp_path / "nope")})
     assert r[0].status == "skipped"
+
+
+def _flagged(root, name, reader, src):
+    r = harvest(root, NOW + 10 * 3600, {name: (reader, src)})
+    assert r[0].status == "ok", r[0].error
+    return dict(duckdb.sql(f"select role, bool_and(batch) from read_parquet('{root}/bronze/**/*.parquet') group by 1").fetchall())
+
+
+def test_harvest_flagsCodexBatchSession(tmp_path):
+    from agent_memory.readers import codex
+    d = tmp_path / "src" / "2026" / "10" / "05"
+    d.mkdir(parents=True)
+    ts = iso(1)
+    lines = [
+        {"timestamp": ts, "type": "session_meta", "payload": {"id": "cx", "cwd": "/Users/demo/proj", "timestamp": ts}},
+        {"timestamp": ts, "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<environment_context>x</environment_context>"}]}},
+        {"timestamp": ts, "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "PKM_BATCH\nsummarise"}]}},
+        {"timestamp": ts, "type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "ok"}]}},
+    ]
+    (d / "rollout-2026-10-05T08-00-00-cx.jsonl").write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+    assert _flagged(tmp_path / "root", "codex", codex.read_new, tmp_path / "src") == {"user": True, "assistant": True}

@@ -44,3 +44,23 @@ def test_read_appended(tmp_path):
         fh.write('{"type":"user.message","data":{"content":"thanks"},"id":"e9","timestamp":"2026-10-04T13:00:00.000Z"}\n')
     rows = list(copilot.read_new(src, c, FUTURE, 2))
     assert [r.text for r in rows] == ["thanks"] and rows[0].seq == 6
+
+
+def test_harvest_flagsCopilotBatchSession(tmp_path):
+    import json
+
+    import duckdb
+
+    from agent_memory.harvest import harvest
+    ts = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - 86400))
+    d = tmp_path / "src" / "b1"
+    d.mkdir(parents=True)
+    (d / "workspace.yaml").write_text("id: b1\ncwd: /Users/demo/proj\n")
+    ev = lambda t, data: json.dumps({"type": t, "data": data, "id": t, "timestamp": ts})
+    (d / "events.jsonl").write_text("\n".join([
+        ev("session.start", {"sessionId": "b1", "startTime": ts, "context": {"cwd": "/Users/demo/proj"}}),
+        ev("user.message", {"content": "PKM_BATCH\nsummarise"}),
+        ev("assistant.message", {"messageId": "m1", "content": "ok"}),
+    ]) + "\n")
+    harvest(tmp_path / "root", time.time() + 10 * 3600, {"copilot": (copilot.read_new, tmp_path / "src")})
+    assert duckdb.sql(f"select bool_and(batch), count(*) from read_parquet('{tmp_path}/root/bronze/**/*.parquet')").fetchall() == [(True, 2)]

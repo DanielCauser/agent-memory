@@ -70,3 +70,17 @@ def test_read_sidechainTagged(tmp_path):
     rows = [r for r in run(FIX, tmp_path) if r.role.startswith("sidechain:")]
     assert [r.role for r in rows] == ["sidechain:user", "sidechain:assistant"]
     assert rows[0].session_id == "sess-1:abc"
+
+
+def test_harvest_flagsClaudeBatchSession(tmp_path):
+    import json
+
+    from agent_memory.harvest import harvest
+    ts = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - 86400))
+    d = tmp_path / "src" / "-Users-demo-proj"
+    d.mkdir(parents=True)
+    mk = lambda t, role, text: json.dumps({"type": t, "sessionId": "b1", "cwd": "/Users/demo/proj", "timestamp": ts, "message": {"role": role, "content": [{"type": "text", "text": text}]}})
+    (d / "b1.jsonl").write_text(mk("user", "user", "PKM_BATCH\nsummarise") + "\n" + mk("assistant", "assistant", "ok") + "\n")
+    harvest(tmp_path / "root", time.time() + 10 * 3600, {"claude": (claude_code.read_new, tmp_path / "src")})
+    import duckdb
+    assert duckdb.sql(f"select bool_and(batch), count(*) from read_parquet('{tmp_path}/root/bronze/**/*.parquet')").fetchall() == [(True, 2)]

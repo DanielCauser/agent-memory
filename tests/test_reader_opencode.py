@@ -69,3 +69,17 @@ def test_read_appended(tmp_path):
     con.close()
     rows = list(opencode.read_new(tmp_path, c, FUTURE, 2))
     assert [r.text for r in rows] == ["later"] and rows[0].seq == 4
+
+
+def test_harvest_flagsOpencodeBatchSession(tmp_path):
+    import duckdb
+
+    from agent_memory.harvest import harvest
+    build(tmp_path)
+    con = sqlite3.connect(tmp_path / "opencode.db")
+    con.execute("update part set data=? where id='p1'", (json.dumps({"type": "text", "text": "PKM_BATCH\nsummarise"}),))
+    con.commit()
+    con.close()
+    harvest(tmp_path / "root", time.time() + 10 * 3600, {"opencode": (opencode.read_new, tmp_path)})
+    got = dict(duckdb.sql(f"select session_id, bool_and(batch) from read_parquet('{tmp_path}/root/bronze/**/*.parquet') group by 1").fetchall())
+    assert got["s1"] is True

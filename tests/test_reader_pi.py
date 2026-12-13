@@ -46,3 +46,19 @@ def test_read_appended(tmp_path):
     rows = list(pi.read_new(src, c, FUTURE, 2))
     assert [r.text for r in rows] == ["thanks"]
     assert rows[0].session_id == "pi-1" and rows[0].seq == 4
+
+
+def test_harvest_flagsPiBatchSession(tmp_path):
+    import json
+
+    import duckdb
+
+    from agent_memory.harvest import harvest
+    ts = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - 86400))
+    d = tmp_path / "src" / "--Users-demo-proj--"
+    d.mkdir(parents=True)
+    msg = lambda role, text: json.dumps({"type": "message", "id": role, "timestamp": ts, "message": {"role": role, "content": [{"type": "text", "text": text}]}})
+    (d / "b.jsonl").write_text(json.dumps({"type": "session", "id": "b1", "timestamp": ts, "cwd": "/Users/demo/proj"}) + "\n"
+                               + msg("user", "PKM_BATCH\nsummarise") + "\n" + msg("assistant", "ok") + "\n")
+    harvest(tmp_path / "root", time.time() + 10 * 3600, {"pi": (pi.read_new, tmp_path / "src")})
+    assert duckdb.sql(f"select bool_and(batch), count(*) from read_parquet('{tmp_path}/root/bronze/**/*.parquet')").fetchall() == [(True, 2)]

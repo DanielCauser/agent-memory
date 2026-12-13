@@ -22,7 +22,7 @@ from typing import Callable, Iterable
 from agent_memory.bronze import Message, write_messages
 from agent_memory.config import load_config
 from agent_memory.cursor import Cursor
-from agent_memory.readers import claude_code, copilot, opencode, pi
+from agent_memory.readers import claude_code, codex, copilot, opencode, pi
 
 MARKER = "PKM_BATCH"
 
@@ -44,6 +44,7 @@ def default_sources() -> dict[str, tuple[Callable, Path]]:
         "claude": (claude_code.read_new, h / ".claude" / "projects"),
         "pi": (pi.read_new, h / ".pi" / "agent" / "sessions"),
         "copilot": (copilot.read_new, h / ".copilot" / "session-state"),
+        "codex": (codex.read_new, h / ".codex" / "sessions"),
         "opencode": (opencode.read_new, h / ".local" / "share" / "opencode"),
     }
 
