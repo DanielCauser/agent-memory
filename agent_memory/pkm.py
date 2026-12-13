@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from agent_memory.config import load_config, resolve_root
+from agent_memory.presets import preset_names
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -22,7 +23,26 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--hook", action="store_true", help="wrap as SessionStart hook JSON")
     g = sub.add_parser("guard", help="check the vault is safe (not in the repo, no public remote)")
     g.add_argument("--pre-push", nargs=2, metavar=("REMOTE", "URL"), help="git pre-push mode")
+    i = sub.add_parser("init", help="create the vault")
+    i.add_argument("--harness", default="claude", choices=preset_names(),
+                   help="preset for the extract and merge commands (default: claude)")
+    sub.add_parser("run", help="run the daily pipeline")
     args = ap.parse_args(argv)
+    if args.cmd == "init":
+        from agent_memory.init import InitError, init_vault
+        root = resolve_root(args.root)
+        try:
+            warnings = init_vault(root, args.harness)
+        except InitError as e:
+            print(e, file=sys.stderr)
+            return 1
+        for w in warnings:
+            print(f"warning: {w}", file=sys.stderr)
+        print(f"Vault ready at {root}")
+        return 0
+    if args.cmd == "run":
+        from agent_memory.runner import run_pipeline
+        return run_pipeline(resolve_root(args.root))
     if args.cmd == "guard":
         from agent_memory.guard import check_push_url, check_vault
         cfg = load_config(resolve_root(args.root))
@@ -33,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
         for p in problems:
             print(p, file=sys.stderr)
         return 1 if problems else 0
-    gold = load_config(resolve_root(args.root)).root / "gold"
+    gold = resolve_root(args.root) / "gold"
     if args.cmd == "recall":
         from agent_memory.recall import recall
         out = recall(args.query, gold, personal=args.personal)

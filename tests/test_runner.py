@@ -1,18 +1,14 @@
 import json
 import os
-import plistlib
-import shutil
 import subprocess
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parent.parent
-DAILY = REPO / "agent_memory" / "daily.sh"
-PLIST = REPO / "agent_memory" / "launchd" / "com.example.pkm.daily.plist"
+from agent_memory import extract, runner
+from agent_memory.runner import run_pipeline
 
 
 class _Ok(BaseHTTPRequestHandler):
@@ -44,12 +40,13 @@ def env(pkm_root, tmp_path_factory, monkeypatch):
         f.chmod(0o755)
     registry = fake / "index.json"
     registry.write_text(json.dumps({"plans": []}))
-    e = {**os.environ, "HOME": str(home), "FAKE_DIR": str(fake), "PKM_ROOT": str(pkm_root),
-         "PKM_PYTHON": sys.executable, "PKM_REGISTRY": str(registry),
-         "PATH": f"{bindir}:{os.environ['PATH']}", "ANTHROPIC_API_KEY": "sk-leak",
-         "PKM_MODEL_HEALTH_URL": "http://127.0.0.1:9/v1/models"}
+    for k, v in {"HOME": str(home), "FAKE_DIR": str(fake), "PKM_REGISTRY": str(registry),
+                 "PATH": f"{bindir}:{os.environ['PATH']}", "ANTHROPIC_API_KEY": "sk-leak",
+                 "PKM_MODEL_HEALTH_URL": "http://127.0.0.1:9/v1/models"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("PKM_EXTRA_PATH", raising=False)
     (pkm_root / "config.toml").write_text('extract_cmd = "pi -p"\nmerge_cmd = "claude -p"\n')
-    return pkm_root, fake, e
+    return pkm_root, fake, monkeypatch
 
 
 def seed_merge(root):
@@ -67,10 +64,6 @@ def seed_merge(root):
          "created": "2026-11-15T10:00:00Z"}) + "\n")
 
 
-def run(e):
-    return subprocess.run(["/bin/bash", str(DAILY)], env=e, capture_output=True, text=True, cwd="/")
-
-
 def rows(root):
     p = root / ".state" / "runs.jsonl"
     return [json.loads(ln) for ln in p.read_text().splitlines()] if p.exists() else []
@@ -81,11 +74,10 @@ def calls(fake):
     return p.read_text().splitlines() if p.exists() else []
 
 
-def test_daily_noNewSessions_noopWithoutModels(env, lm_up):
-    root, fake, e = env
-    e["PKM_MODEL_HEALTH_URL"] = lm_up
-    r = run(e)
-    assert r.returncode == 0, r.stderr
+def test_run_noNewSessions_noopWithoutModels(env, lm_up):
+    root, fake, mp = env
+    mp.setenv("PKM_MODEL_HEALTH_URL", lm_up)
+    assert run_pipeline(root) == 0
     last = rows(root)[-1]
     assert (last["stage"], last["harness"], last["status"]) == ("daily", "all", "noop")
     assert [x["stage"] for x in rows(root)].count("daily") == 1
@@ -94,9 +86,9 @@ def test_daily_noNewSessions_noopWithoutModels(env, lm_up):
     assert list((root / ".state" / "logs").glob("daily-*.log"))
 
 
-def test_daily_extractFails_mergeNotRun(env, lm_up):
-    root, fake, e = env
-    e["PKM_MODEL_HEALTH_URL"] = lm_up
+def test_run_extractFails_mergeNotRun(env, lm_up):
+    root, fake, mp = env
+    mp.setenv("PKM_MODEL_HEALTH_URL", lm_up)
     bad = root / "bronze" / "harness=x" / "month=2026-11"
     bad.mkdir(parents=True)
     (bad / "bad.parquet").write_bytes(b"not parquet")
@@ -105,10 +97,8 @@ def test_daily_extractFails_mergeNotRun(env, lm_up):
     cur.parent.mkdir(parents=True, exist_ok=True)
     cur.write_text(json.dumps({"extract": {"done": {"claude:s1": 4}, "parked": []}}))
     before = cur.read_text()
-    r = run(e)
-    assert r.returncode == 1
-    stages = [x["stage"] for x in rows(root)]
-    assert "merge" not in stages
+    assert run_pipeline(root) == 1
+    assert "merge" not in [x["stage"] for x in rows(root)]
     assert calls(fake) == []
     last = rows(root)[-1]
     assert (last["stage"], last["status"]) == ("daily", "error")
@@ -117,35 +107,50 @@ def test_daily_extractFails_mergeNotRun(env, lm_up):
     assert not (root / ".state" / "lock").exists()
 
 
-def test_daily_lockHeld_exits(env):
-    root, fake, e = env
+def test_run_stageRaises_stopsLaterStagesAndWritesErrorRow(env, monkeypatch):
+    root, fake, mp = env
+    ran = []
+
+    def boom():
+        raise RuntimeError("kaput")
+
+    monkeypatch.setattr(runner, "_stages", lambda: [
+        ("harvest", lambda: ran.append("harvest") or 0), ("extract", boom),
+        ("projects", lambda: ran.append("projects") or 0)])
+    assert run_pipeline(root) == 1
+    assert ran == ["harvest"]
+    last = rows(root)[-1]
+    assert (last["status"], last["error"]) == ("error", "extract failed")
+    assert "kaput" in next((root / ".state" / "logs").glob("daily-*.log")).read_text()
+    assert not (root / ".state" / "lock").exists()
+
+
+def test_run_lockHeld_exits(env):
+    root, fake, mp = env
     (root / ".state" / "lock").mkdir(parents=True)
-    r = run(e)
-    assert r.returncode != 0
+    assert run_pipeline(root) == 1
     last = rows(root)[-1]
     assert (last["stage"], last["status"], last["error"]) == ("daily", "skipped", "lock held")
     assert [x["stage"] for x in rows(root)] == ["daily"]
     assert (root / ".state" / "lock").exists()  # not ours, left alone
 
 
-def test_daily_staleLock_isRetaken(env, lm_up):
-    root, fake, e = env
-    e["PKM_MODEL_HEALTH_URL"] = lm_up
+def test_run_staleLock_isRetaken(env, lm_up):
+    root, fake, mp = env
+    mp.setenv("PKM_MODEL_HEALTH_URL", lm_up)
     lock = root / ".state" / "lock"
     lock.mkdir(parents=True)
     old = os.stat(lock).st_mtime - 7 * 3600
     os.utime(lock, (old, old))
-    r = run(e)
-    assert r.returncode == 0, r.stderr
+    assert run_pipeline(root) == 0
     assert rows(root)[-1]["status"] == "noop"
     assert not lock.exists()
     assert not list((root / ".state").glob("lock.stale.*"))
 
 
-def test_daily_lmStudioDown_skippedRow(env):
-    root, fake, e = env
-    r = run(e)
-    assert r.returncode == 0, r.stderr
+def test_run_lmStudioDown_skippedRow(env):
+    root, fake, mp = env
+    assert run_pipeline(root) == 0
     rs = rows(root)
     assert any(x["stage"] == "extract" and x["status"] == "skipped" for x in rs)
     assert any(x["stage"] == "merge" and x["status"] == "ok" for x in rs)  # pipeline continued
@@ -153,20 +158,19 @@ def test_daily_lmStudioDown_skippedRow(env):
     assert calls(fake) == []
 
 
-def test_daily_lmStudioDown_mergeHadWork_isOk(env):
-    root, fake, e = env
+def test_run_lmStudioDown_mergeHadWork_isOk(env):
+    root, fake, mp = env
     seed_merge(root)
-    r = run(e)
-    assert r.returncode == 0, r.stderr
+    assert run_pipeline(root) == 0
     last = rows(root)[-1]
     assert (last["stage"], last["status"]) == ("daily", "ok")
     assert last["error"] == "extract skipped (model server down); merge ran"
     assert calls(fake) == ["claude 1 key=unset"]
 
 
-def test_daily_launchdPath_resolvesFakesFromHomeAndNewestFnm(env, lm_up):
-    root, fake, e = env
-    home = Path(e["HOME"])
+def test_run_minimalPath_resolvesFakesFromHomeAndNewestFnm(env, lm_up):
+    root, fake, mp = env
+    home = Path(os.environ["HOME"])
     (home / ".local" / "bin").mkdir(parents=True)
     for d in ("v9.0.0", "v10.0.0"):
         (home / ".local/share/fnm/node-versions" / d / "installation/bin").mkdir(parents=True)
@@ -178,23 +182,44 @@ def test_daily_launchdPath_resolvesFakesFromHomeAndNewestFnm(env, lm_up):
     mk(home / ".local/bin/claude", "home-claude")
     mk(home / ".local/share/fnm/node-versions/v9.0.0/installation/bin/pi", "fnm9-pi")
     mk(home / ".local/share/fnm/node-versions/v10.0.0/installation/bin/pi", "fnm10-pi")
-    e["PATH"] = "/usr/bin:/bin"
-    e["PKM_MODEL_HEALTH_URL"] = lm_up
+    mp.setenv("PATH", "/usr/bin:/bin")
+    mp.setenv("PKM_MODEL_HEALTH_URL", lm_up)
     seed_merge(root)
-    r = run(e)
-    assert r.returncode == 0, r.stderr
+    assert run_pipeline(root) == 0
     assert calls(fake) == ["home-claude 1 key=unset"]
     log = next((root / ".state" / "logs").glob("daily-*.log")).read_text()
     assert f"pi: {home}/.local/share/fnm/node-versions/v10.0.0/installation/bin/pi" in log
     assert f"claude: {home}/.local/bin/claude" in log
 
 
-def test_daily_candidates_mergeRunsWithBatchEnvAndNoApiKey(env, lm_up):
-    root, fake, e = env
-    e["PKM_MODEL_HEALTH_URL"] = lm_up
+def test_run_extraPath_comesFirst(env):
+    root, fake, mp = env
+    seen = []
+    mp.setenv("PKM_EXTRA_PATH", "/extra/bin")
+    mp.setattr(runner, "_stages", lambda: [("harvest", lambda: seen.append(os.environ["PATH"]) or 0)])
+    assert run_pipeline(root) == 0
+    assert seen[0].startswith("/extra/bin:")
+
+
+def test_run_envSetDuringAndRestoredAfter(env):
+    root, fake, mp = env
+    mp.delenv("PKM_BATCH", raising=False)
+    path_before = os.environ["PATH"]
+    seen = []
+    mp.setattr(runner, "_stages", lambda: [("harvest", lambda: seen.append(
+        (os.environ.get("PKM_BATCH"), os.environ.get("ANTHROPIC_API_KEY"), os.environ["PKM_ROOT"])) or 0)])
+    assert run_pipeline(root) == 0
+    assert seen == [("1", None, str(root))]
+    assert "PKM_BATCH" not in os.environ
+    assert os.environ["ANTHROPIC_API_KEY"] == "sk-leak"
+    assert os.environ["PATH"] == path_before
+
+
+def test_run_candidates_mergeRunsWithBatchEnvAndNoApiKey(env, lm_up):
+    root, fake, mp = env
+    mp.setenv("PKM_MODEL_HEALTH_URL", lm_up)
     seed_merge(root)
-    r = run(e)
-    assert r.returncode == 0, r.stderr
+    assert run_pipeline(root) == 0
     assert calls(fake) and all(c == "claude 1 key=unset" for c in calls(fake))
     assert rows(root)[-1]["status"] == "ok"
 
@@ -208,17 +233,19 @@ def test_projects_registryEnvOverride(pkm_root, monkeypatch, tmp_path):
     assert (pkm_root / "gold" / "projects" / "p1.md").exists()
 
 
-def test_daily_script_isExecutableAndSyntaxClean():
-    assert os.access(DAILY, os.X_OK)
-    assert subprocess.run(["bash", "-n", str(DAILY)]).returncode == 0
+def test_modelUp_emptyUrl_noCheck(monkeypatch):
+    def fail(*a, **k):
+        raise AssertionError("must not call the network")
+    monkeypatch.setattr(extract.urllib.request, "urlopen", fail)
+    assert extract.model_up("") is True
 
 
-def test_plist_hasRequiredKeys():
-    if shutil.which("plutil"):
-        assert subprocess.run(["plutil", "-lint", str(PLIST)], capture_output=True).returncode == 0
-    d = plistlib.loads(PLIST.read_bytes())
-    root = "__REPO__"  # placeholder; the README install step substitutes the clone path
-    assert d["Label"] == "com.example.pkm.daily"
-    assert d["ProgramArguments"] == ["/bin/bash", "-lc", f"{root}/agent_memory/daily.sh"]
-    assert d["StartCalendarInterval"] == {"Hour": 7, "Minute": 30}
-    assert d["StandardOutPath"] == d["StandardErrorPath"] == f"{root}/.state/logs/launchd.log"
+def test_modelHealthUrl_envOverridesConfig(pkm_root, monkeypatch):
+    (pkm_root / "config.toml").write_text('[extract]\nmodel_health_url = "http://cfg.invalid/v1"\n')
+    seen = []
+    monkeypatch.setattr(extract, "model_up", lambda url: seen.append(url) or True)
+    monkeypatch.delenv("PKM_MODEL_HEALTH_URL", raising=False)
+    extract.extract(pkm_root)
+    monkeypatch.setenv("PKM_MODEL_HEALTH_URL", "http://env.invalid/v1")
+    extract.extract(pkm_root)
+    assert seen == ["http://cfg.invalid/v1", "http://env.invalid/v1"]

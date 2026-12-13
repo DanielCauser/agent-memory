@@ -1,0 +1,6 @@
+# Track only the notes and the settings. Everything else stays local.
+*
+!.gitignore
+!config.toml
+!gold/
+!gold/**

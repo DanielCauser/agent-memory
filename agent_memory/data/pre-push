@@ -1,0 +1,3 @@
+#!/bin/sh
+# Installed by `pkm init`. Blocks pushes to public hosts and to the agent-memory code repo.
+exec __PKM__ --root __ROOT__ guard --pre-push "$1" "$2"

@@ -400,8 +400,9 @@ def merge(root: Path, since: date | None = None) -> RunRow:
     return finish("ok", total_cands, total_notes, note)
 
 
-def main() -> int:
-    since = date.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else None
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    since = date.fromisoformat(args[0]) if args else None
     row = merge(load_config().root, since)
     print(f"merge {row.status}: candidates={row.sessions} notes={row.messages} {row.error or ''}")
     return 0 if row.status == "ok" else 1
