@@ -280,3 +280,30 @@ def test_run_checks_resolvesSymlinkedRoot(tmp_path):
     init_vault(link / "v")
     c = [x for x in run(link / "v") if x.name == "pre-push hook"][0]
     assert c.ok
+
+
+def test_hooksPathElsewhere_warns(vault):
+    subprocess.run(["git", "-C", str(vault), "config", "core.hooksPath", "/elsewhere"], check=True)
+    c = [x for x in run(vault) if x.name == "pre-push hook"][0]
+    assert not c.ok and c.level == "warn" and "inactive" in c.detail and "core.hooksPath" in c.detail
+    subprocess.run(["git", "-C", str(vault), "config", "--unset", "core.hooksPath"], check=True)
+    assert [x for x in run(vault) if x.name == "pre-push hook"][0].ok
+
+
+def test_hooksPathOwnHooksDir_ok(vault):
+    subprocess.run(["git", "-C", str(vault), "config", "core.hooksPath", ".git/hooks"], check=True)
+    assert [x for x in run(vault) if x.name == "pre-push hook"][0].ok
+
+
+def test_hook_differentPkmPath_ok(vault):
+    h = hook(vault)
+    h.write_text(h.read_text().replace(PKM_PY, "/other/bin/pkm"))
+    assert "/other/bin/pkm" in h.read_text()
+    assert [x for x in run(vault) if x.name == "pre-push hook"][0].ok
+
+
+def test_hook_differentRoot_warns(vault):
+    h = hook(vault)
+    h.write_text(h.read_text().replace(f"--root {shlex.quote(str(vault.resolve()))}", "--root /other"))
+    c = [x for x in run(vault) if x.name == "pre-push hook"][0]
+    assert not c.ok and c.level == "warn"

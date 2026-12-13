@@ -122,7 +122,7 @@ def check_vault(root: Path, allowed_remotes: list[str], package_dir: Path | None
                 problems.append(f"inside-checkout: {real} is inside the agent-memory checkout at {d}. "
                                 "Move the vault outside the repo.")
             break
-    if _in_git_repo(real):
+    if real.exists() and _in_git_repo(real):
         remotes = _remotes(real)
         if remotes is None:
             problems.append("git-error: cannot read git remotes. Fix git, then run the guard again.")

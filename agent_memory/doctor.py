@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -14,7 +15,7 @@ from pathlib import Path
 from agent_memory import schedule
 from agent_memory.config import load_config, resolve_root
 from agent_memory.guard import check_vault, protected_folder
-from agent_memory.init import _hook_text
+from agent_memory.init import _hook_text, hooks_path_warning
 from agent_memory.okf import check_bundle
 from agent_memory.presets import FORBIDDEN_FLAGS, PRESETS, allowlist_snippet
 from agent_memory.resources import data_text
@@ -82,8 +83,13 @@ def _check_hook(root: Path) -> Check:
         return Check("pre-push hook", False, "The hook is missing. Run `pkm init` to install it.")
     if not os.access(hook, os.X_OK):
         return Check("pre-push hook", False, "The hook is not executable. Run `pkm init` to fix it.")
-    if hook.read_text() != _hook_text(root):
+    marker = "@@PKM@@"
+    expected = re.escape(_hook_text(root, pkm=marker)).replace(re.escape(marker), r"\S.*?")
+    if not re.fullmatch(expected, hook.read_text(), re.S):
         return Check("pre-push hook", False, "The hook differs from the expected text. Run `pkm init` to reset it.", "warn")
+    inactive = hooks_path_warning(root)
+    if inactive:
+        return Check("pre-push hook", False, inactive, "warn")
     return Check("pre-push hook", True, "installed")
 
 

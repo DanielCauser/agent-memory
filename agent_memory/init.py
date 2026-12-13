@@ -50,8 +50,8 @@ def _config_text(harness: str) -> str:
     return "\n".join(out) + "\n"
 
 
-def _hook_text(root: Path) -> str:
-    return (data_text("pre-push").replace("__PKM__", _pkm_cmd())
+def _hook_text(root: Path, pkm: str | None = None) -> str:
+    return (data_text("pre-push").replace("__PKM__", pkm if pkm is not None else _pkm_cmd())
             .replace("__ROOT__", shlex.quote(str(root))))
 
 
@@ -64,6 +64,24 @@ def _install_hook(root: Path) -> None:
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+
+
+def hooks_path_warning(root: Path) -> str | None:
+    """Warn if git reads hooks from another folder, so the pre-push hook never runs."""
+    out = _git(root, "config", "--get", "core.hooksPath")
+    value = out.stdout.strip() if out.returncode == 0 else ""
+    if not value:
+        return None
+    target = Path(value).expanduser()
+    if not target.is_absolute():
+        target = root / target
+    try:
+        if target.resolve() == (root / ".git" / "hooks").resolve():
+            return None
+    except (OSError, RuntimeError):
+        pass
+    return (f"git core.hooksPath is {value}. The pre-push hook is inactive. "
+            "Run `git config --unset core.hooksPath` in the vault, or copy the hook into that folder.")
 
 
 def _is_vault(root: Path) -> bool:
@@ -98,7 +116,8 @@ def init_vault(root: Path, harness: str = "claude") -> list[str]:
         hook = root / ".git" / "hooks" / "pre-push"
         if not hook.is_file() or hook.read_text() != _hook_text(root) or not os.access(hook, os.X_OK):
             _install_hook(root)
-        return []
+        warning = hooks_path_warning(root)
+        return [warning] if warning else []
     if shutil.which("git") is None:
         raise InitError("git is not installed. Install git, then run `pkm init` again.")
     problems = check_vault(root, [])
@@ -128,6 +147,9 @@ def init_vault(root: Path, harness: str = "claude") -> list[str]:
     if c.returncode != 0:
         raise InitError(f"The first commit failed: {(c.stderr or c.stdout).strip()}")
     warnings = []
+    hooks_warning = hooks_path_warning(root)
+    if hooks_warning:
+        warnings.append(hooks_warning)
     folder = protected_folder(root)
     if folder:
         warnings.append(f"The vault is inside ~/{folder}. macOS can block scheduled runs there. "

@@ -240,3 +240,21 @@ def test_init_refusesStateWithOtherFiles(tmp_path):
     (root / ".state" / "other").write_text("x")
     with pytest.raises(InitError, match="not empty"):
         init_vault(root)
+
+
+def test_init_hooksPathElsewhere_returnsWarning(tmp_path):
+    root = tmp_path / "v"
+    init_vault(root)
+    git(root, "config", "core.hooksPath", "/elsewhere")
+    warnings = init_vault(root)
+    assert len(warnings) == 1 and "inactive" in warnings[0] and "core.hooksPath" in warnings[0]
+    git(root, "config", "--unset", "core.hooksPath")
+    assert init_vault(root) == []
+
+
+def test_init_missingPath_noSpuriousGitError(tmp_path):
+    from agent_memory.guard import check_vault
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "agent-memory"\n')
+    (tmp_path / ".git").mkdir()
+    problems = check_vault(tmp_path / "new", [])
+    assert [p.split(":")[0] for p in problems] == ["inside-checkout"]
