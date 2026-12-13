@@ -16,7 +16,7 @@ from agent_memory.config import load_config, resolve_root
 from agent_memory.guard import check_vault, protected_folder
 from agent_memory.init import _hook_text
 from agent_memory.okf import check_bundle
-from agent_memory.presets import allowlist_snippet, PRESETS
+from agent_memory.presets import FORBIDDEN_FLAGS, PRESETS, allowlist_snippet
 from agent_memory.resources import data_text
 
 STALE_HOURS = 48
@@ -105,17 +105,23 @@ def _check_binaries(root: Path, which) -> Check:
 
 def _check_merge_edits(root: Path) -> Check:
     cmd = load_config(root).merge_cmd
-    exe = Path(_binary(cmd)).name
+    argv = shlex.split(cmd)
+    exe = Path(argv[0]).name if argv else ""
+    name = "merge permissions"
+    ok_text = "The merge command is set up to edit files only in gold/."
     if "claude" in exe:
-        ok = True  # the merge stage appends --permission-mode when it is missing
-    elif "codex" in exe:
-        ok = "workspace-write" in cmd
-    else:
-        ok = False
-    if ok:
-        return Check("merge permissions", True, "merge command can edit files", "warn")
-    return Check("merge permissions", False,
-                 "Cannot confirm that this merge command limits edits to gold/.", "warn")
+        bad = [a for a in argv if any(f in a for f in FORBIDDEN_FLAGS)]
+        if bad:
+            return Check(name, False, f"The merge command sets {bad[0]}. It must edit files only in gold/. "
+                         "Remove it from the merge cmd in config.toml.")
+        return Check(name, True, ok_text)
+    if "codex" in exe:
+        if "workspace-write" in argv:
+            return Check(name, True, ok_text)
+        return Check(name, False, "The codex merge command lacks --sandbox workspace-write. "
+                     "It may edit files outside gold/.", "warn")
+    return Check(name, False, f"{exe or 'The merge command'} has no per-folder edit limit. "
+                 "The merge stage checks that writes stay in gold/.", "warn")
 
 
 def _check_schedule(run, home, platform) -> Check:
@@ -123,20 +129,34 @@ def _check_schedule(run, home, platform) -> Check:
         text = schedule.status(run=run, home=home, platform=platform)
     except schedule.ScheduleError as e:
         return Check("schedule", False, str(e), "warn")
-    return Check("schedule", "not installed" not in text, text, "warn")
+    if "not installed" in text:
+        return Check("schedule", False, text, "warn")
+    if "installed" not in text or "not loaded" in text or "not enabled" in text:
+        return Check("schedule", False, f"{text} Run `pkm schedule install` again.", "warn")
+    return Check("schedule", True, text, "warn")
 
 
 def _check_last_run(root: Path, now: float) -> Check:
     runs = root / ".state" / "runs.jsonl"
-    lines = runs.read_text().splitlines() if runs.is_file() else []
-    lines = [ln for ln in lines if ln.strip()]
+    text = runs.read_text() if runs.is_file() else ""
+    lines = [ln for ln in text.splitlines() if ln.strip()]
     if not lines:
         return Check("last run", False, "no runs yet. Run `pkm run`.", "warn")
-    row = json.loads(lines[-1])
-    status, ts = row.get("status"), row.get("ts", "")
+    bad = Check("last run", False, "runs.jsonl has a malformed last row.", "warn")
+    try:
+        try:
+            row = json.loads(lines[-1])
+        except ValueError:
+            if text.endswith("\n") or len(lines) == 1:
+                return bad
+            row = json.loads(lines[-2])  # the last line is a partial write
+        status, ts = row["status"], row["ts"]
+        when = datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return bad
     if status == "error":
         return Check("last run", False, f"last run failed at {ts}: {row.get('error')}", "warn")
-    age = (now - datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()) / 3600
+    age = (now - when) / 3600
     if age > STALE_HOURS:
         return Check("last run", False, f"last run was {age:.0f} h ago ({ts}).", "warn")
     return Check("last run", True, f"{status} at {ts}", "warn")
@@ -150,7 +170,7 @@ def _check_okf(root: Path) -> Check:
 def run_checks(root: Path, *, run=subprocess.run, home: Path | None = None, platform: str | None = None,
                which=shutil.which, now: float | None = None) -> list[Check]:
     """Run every check. Never raises: an exception becomes a failed Check."""
-    root = Path(root)
+    root = Path(root).expanduser().resolve()
     now = time.time() if now is None else now
     vault = _is_vault(root)
     # (name, level, needs_vault, fn)

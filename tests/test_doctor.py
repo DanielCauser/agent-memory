@@ -182,3 +182,101 @@ def test_hookAndInstructions_noVault_emptyHome(tmp_path):
                            env=env, capture_output=True, text=True)
         assert r.returncode == 0 and r.stdout.strip()
     assert list(home.iterdir()) == []
+
+
+def _set_merge(vault, cmd):
+    cfg = vault / "config.toml"
+    lines = cfg.read_text().splitlines()
+    out, table = [], ""
+    for ln in lines:
+        if ln.startswith("["):
+            table = ln.strip("[]")
+        if ln.startswith("cmd = ") and table == "merge":
+            ln = "cmd = " + json.dumps(cmd)
+        out.append(ln)
+    cfg.write_text("\n".join(out) + "\n")
+
+
+def _perm(vault):
+    return [x for x in run(vault) if x.name == "merge permissions"][0]
+
+
+@pytest.mark.parametrize("cmd,ok", [
+    ("claude -p --model sonnet", True),
+    ("claude -p --permission-mode acceptEdits", True),
+    ("claude -p --permission-mode bypassPermissions", False),
+    ("claude -p --permission-mode=bypassPermissions", False),
+    ("claude -p --dangerously-skip-permissions", False),
+])
+def test_claudeMergePermissions(vault, cmd, ok):
+    _set_merge(vault, cmd)
+    c = _perm(vault)
+    assert c.ok is ok
+    if not ok:
+        assert c.level == "error"
+
+
+def test_mergePermissionDetailsAgree(vault):
+    ok = _perm(vault)
+    _set_merge(vault, "pi -p")
+    bad = _perm(vault)
+    assert "gold/" in ok.detail and "gold/" in bad.detail
+    assert not bad.ok and bad.level == "warn" and "pi" in bad.detail
+
+
+def test_scheduleLaunchdNotLoaded_warns(vault, tmp_path):
+    from agent_memory import schedule
+    h = tmp_path / "h"
+    schedule_dir = h / "Library" / "LaunchAgents"
+    schedule_dir.mkdir(parents=True)
+    import plistlib
+    (schedule_dir / f"{schedule.LABEL}.plist").write_bytes(
+        plistlib.dumps({"StartCalendarInterval": {"Hour": 7, "Minute": 30}}))
+    c = [x for x in run(vault, home=h, platform="darwin") if x.name == "schedule"][0]
+    assert not c.ok and c.level == "warn" and "pkm schedule install" in c.detail
+
+
+def test_scheduleSystemdNotEnabled_warns(vault, tmp_path):
+    from agent_memory import schedule
+    h = tmp_path / "h"
+    d = h / ".config" / "systemd" / "user"
+    d.mkdir(parents=True)
+    (d / f"{schedule.UNIT}.timer").write_text("OnCalendar=*-*-* 07:30\n")
+
+    def fake(cmd, *a, **k):
+        rc = 0 if "show-environment" in cmd else 1
+        return subprocess.CompletedProcess(cmd, rc, "", "")
+    c = [x for x in run(vault, home=h, platform="linux", run=fake) if x.name == "schedule"][0]
+    assert not c.ok and c.level == "warn" and "pkm schedule install" in c.detail
+
+
+@pytest.mark.parametrize("content", ["garbage\n", '{"status": "ok"}\n', '"str"\n',
+                                     '{"ts": "yesterday", "status": "ok"}\n'])
+def test_lastRunMalformed_warns(vault, content):
+    (vault / ".state").mkdir(exist_ok=True)
+    (vault / ".state" / "runs.jsonl").write_text(content)
+    c = [x for x in run(vault) if x.name == "last run"][0]
+    assert not c.ok and c.level == "warn" and "malformed" in c.detail
+
+
+def test_lastRunEmptyFile_noRuns(vault):
+    (vault / ".state").mkdir(exist_ok=True)
+    (vault / ".state" / "runs.jsonl").write_text("")
+    assert "no runs yet" in [x for x in run(vault) if x.name == "last run"][0].detail
+
+
+def test_lastRunPartialTrailingLine_usesLastComplete(vault):
+    runs_row(vault, "ok", iso(datetime.now(timezone.utc)))
+    p = vault / ".state" / "runs.jsonl"
+    p.write_text(p.read_text() + '{"ts": "20')
+    assert [x for x in run(vault) if x.name == "last run"][0].ok
+
+
+def test_run_checks_resolvesSymlinkedRoot(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real)
+    init_vault(link / "v")
+    c = [x for x in run(link / "v") if x.name == "pre-push hook"][0]
+    assert c.ok

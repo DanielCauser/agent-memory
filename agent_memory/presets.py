@@ -14,6 +14,10 @@ import json
 from dataclasses import dataclass
 
 
+# Flags and modes that bypass permissions. No preset and no merge command may use them.
+FORBIDDEN_FLAGS = ("--dangerously-skip-permissions", "bypassPermissions", "danger-full-access", "--yolo", "--full-auto")
+
+
 @dataclass(frozen=True)
 class Preset:
     extract_cmd: str

@@ -8,9 +8,10 @@ import shlex
 
 import pytest
 
+from agent_memory import presets
 from agent_memory.presets import PRESETS, Preset, allowlist_snippet, preset_names
 
-FORBIDDEN = ["--dangerously-skip-permissions", "bypassPermissions", "danger-full-access", "--yolo", "--full-auto"]
+FORBIDDEN = list(presets.FORBIDDEN_FLAGS)
 
 
 def _all_text():
