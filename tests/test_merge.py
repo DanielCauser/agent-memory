@@ -1,22 +1,24 @@
 import json
+import re
 import subprocess
+from datetime import date
 import sys
 from pathlib import Path
 
 import pytest
 
-from agent_memory.merge import merge
+from agent_memory.merge import merge, model_label
 
 HERE = Path(__file__).resolve().parent
-FAKE = f"{sys.executable} {HERE / 'fake_merge_cmd.py'}"
+FAKE = f"{sys.executable} {HERE / 'fake_merge_cmd.py'} --model sonnet"
 
 GOOD_NOTE = """---
-slug: no-force-push
-category: correction
+title: No force-push
+description: Never force-push to shared branches.
 scope: work
-status: active
-updated: 2026-11-15
+status: stable
 sources: [c1]
+tags: [git]
 applies_to: [git, github]
 triggers: ["force push"]
 ---
@@ -98,9 +100,9 @@ def test_merge_invalidNote_abortsCommit(env):
 def test_merge_badYamlAndFilenameMismatch_abort(env):
     root, fake = env
     add_candidates(root, "c1")
-    plan(fake, {"corrections/other-name.md": GOOD_NOTE})
+    plan(fake, {"corrections/Other_Name.md": GOOD_NOTE})
     assert merge(root).status == "error"
-    plan(fake, {"corrections/x.md": "---\ncategory: [unclosed\n---\nbody"})
+    plan(fake, {"corrections/x.md": "---\ntitle: [unclosed\n---\nbody"})
     assert merge(root).status == "error"
     assert commits(root) == "1"
 
@@ -205,3 +207,142 @@ def test_merge_capZero_processesAllBatches(env):
     row = merge(root)
     assert call_count(fake) == 3
     assert len(processed(root)) == 45 and row.error is None
+
+
+def _fm(root, rel):
+    from agent_memory.okf import parse_front
+    return parse_front((root / rel).read_text())
+
+
+def test_merge_stampsTypeAndGenerated(env):
+    root, fake = env
+    add_candidates(root, "c1")
+    plan(fake, {"corrections/no-force-push.md": GOOD_NOTE})
+    assert merge(root).status == "ok"
+    fm = _fm(root, "gold/corrections/no-force-push.md")
+    assert fm["type"] == "Correction" and fm["slug"] == "no-force-push" and fm["category"] == "correction"
+    assert fm["generated"]["by"] == "agent-memory/merge-sonnet"
+    assert re.match(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$", str(fm["generated"]["at"]))
+    assert fm["sources"] == [{"id": "c1", "resource": "silver/2026-11-15.jsonl"}]
+    assert "updated" not in fm and fm["status"] == "stable"
+
+
+def test_merge_convertsWikilinks(env):
+    root, fake = env
+    add_candidates(root, "c1")
+    other = GOOD_NOTE.replace("no-force-push", "other").replace("No force-push", "Other rule")
+    plan(fake, {"corrections/other.md": other,
+                "corrections/no-force-push.md": GOOD_NOTE + "\nSee [[other]] and [[nope]].\n"})
+    assert merge(root).status == "ok"
+    text = (root / "gold/corrections/no-force-push.md").read_text()
+    assert "[Other rule](/corrections/other.md)" in text and "[[" not in text
+    assert text.endswith("See [Other rule](/corrections/other.md) and nope.\n")
+
+
+def test_merge_wrongTypeIsOverwritten(env):
+    root, fake = env
+    add_candidates(root, "c1")
+    bad = GOOD_NOTE.replace("scope: work", "type: Info\ncategory: info\nslug: wrong\nupdated: 2020-01-01\nscope: work")
+    plan(fake, {"corrections/no-force-push.md": bad})
+    assert merge(root).status == "ok"
+    fm = _fm(root, "gold/corrections/no-force-push.md")
+    assert fm["type"] == "Correction" and fm["category"] == "correction"
+    assert fm["slug"] == "no-force-push" and "updated" not in fm
+
+
+def test_merge_deprecatedNeedsSupersededBy(env):
+    root, fake = env
+    add_candidates(root, "c1")
+    plan(fake, {"corrections/no-force-push.md": GOOD_NOTE.replace("stable", "deprecated")})
+    row = merge(root)
+    assert row.status == "error" and "superseded_by" in row.error
+    assert commits(root) == "1"
+    ok = GOOD_NOTE.replace("stable", "superseded").replace("scope: work", "scope: work\nsuperseded_by: /corrections/new.md")
+    plan(fake, {"corrections/no-force-push.md": ok})
+    assert merge(root).status == "ok"
+    assert _fm(root, "gold/corrections/no-force-push.md")["status"] == "deprecated"
+
+
+def test_merge_modelWritesIndexOrLog_aborts(env):
+    root, fake = env
+    add_candidates(root, "c1")
+    plan(fake, {"corrections/no-force-push.md": GOOD_NOTE, "index.md": "x"})
+    row = merge(root)
+    assert row.status == "error" and "index.md" in row.error
+    assert commits(root) == "1" and not (root / "gold/index.md").exists()
+
+
+def test_merge_writesIndexAndLog(env):
+    root, fake = env
+    add_candidates(root, "c1")
+    plan(fake, {"corrections/no-force-push.md": GOOD_NOTE})
+    assert merge(root).status == "ok"
+    assert "[No force-push](/corrections/no-force-push.md)" in (root / "gold/index.md").read_text()
+    log = (root / "gold/log.md").read_text()
+    assert f"## {date.today().isoformat()}" in log and "* **Update**: no-force-push" in log
+    assert git(root, "status", "--porcelain", "gold").strip() == ""
+    assert "gold/index.md" in git(root, "show", "--stat", "--format=", "HEAD")
+
+
+def test_merge_guardBlocksPublicRemote(env):
+    root, fake = env
+    git(root, "remote", "add", "origin", "https://github.com/me/v.git")
+    add_candidates(root, "c1")
+    plan(fake, {"corrections/no-force-push.md": GOOD_NOTE})
+    row = merge(root)
+    assert row.status == "error" and "guard: public-remote" in row.error
+    assert commits(root) == "1" and git(root, "status", "--porcelain", "gold").strip() == ""
+    assert not (fake / "calls.log").exists()
+
+
+def test_merge_guardBlocksBeforeCommit(env, monkeypatch):
+    root, fake = env
+    import agent_memory.merge as m
+    calls = []
+
+    def check(r, allowed, package_dir=None):
+        calls.append(1)
+        return [] if len(calls) == 1 else ["public-remote: x"]
+    monkeypatch.setattr(m.guard, "check_vault", check)
+    add_candidates(root, "c1")
+    plan(fake, {"corrections/no-force-push.md": GOOD_NOTE})
+    row = merge(root)
+    assert row.status == "error" and "guard: public-remote" in row.error
+    assert len(calls) == 2 and commits(root) == "1"
+    assert git(root, "status", "--porcelain", "gold").strip() == ""
+
+
+def test_merge_guardAllowsOptedInRemote(env):
+    root, fake = env
+    git(root, "remote", "add", "origin", "https://github.com/me/v.git")
+    (root / "config.toml").write_text(f'merge_cmd = "{FAKE}"\nallowed_remotes = ["github.com/me/v"]\n')
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "cfg")
+    add_candidates(root, "c1")
+    plan(fake, {"corrections/no-force-push.md": GOOD_NOTE})
+    assert merge(root).status == "ok"
+
+
+def test_modelLabel():
+    assert model_label("claude -p --model sonnet") == "sonnet"
+    assert model_label("codex exec -m gpt-5-mini") == "gpt-5-mini"
+    assert model_label("pi -p --model=qwen") == "qwen"
+    assert model_label("pi -p") == "pi"
+    assert model_label("/usr/bin/claude -p") == "claude"
+
+
+def test_runModel_permissionFlags(monkeypatch, pkm_root):
+    import agent_memory.merge as m
+    seen = []
+
+    def fake_run(cmd, **kw):
+        seen.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "ok", "")
+    monkeypatch.setattr(m.subprocess, "run", fake_run)
+    (pkm_root / "gold").mkdir()
+    cfg = type("C", (), {"merge_cmd": "claude -p"})()
+    m._run_model(cfg, pkm_root, "p")
+    assert "--permission-mode" in seen[-1] and "acceptEdits" in seen[-1]
+    cfg.merge_cmd = "claude -p --permission-mode plan"
+    m._run_model(cfg, pkm_root, "p")
+    assert seen[-1].count("--permission-mode") == 1 and "acceptEdits" not in seen[-1]

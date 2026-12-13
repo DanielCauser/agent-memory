@@ -19,14 +19,14 @@ Active project notes:
 Candidates, one JSON object per line (id, category, scope, project, confidence, claim, snippet):
 {{candidates}}
 
-Note template (YAML front matter first, then a short body):
+Note template. Write YAML front matter first, then a short body:
 ---
-slug: kebab-case-name-equal-to-filename
-category: correction|preference|info
+title: Short title
+description: One sentence that says when the note matters.
 scope: work|personal
-status: active
-updated: {{today}}
+status: stable
 sources: [candidate ids]
+tags: [tag, tag]
 applies_to: [tag, tag]
 triggers: ["phrase", "phrase"]
 ---
@@ -37,7 +37,12 @@ The rule or fact in one or two sentences.
 **Why:** ...
 **How to apply:** ...
 
-Use `[[other-slug]]` to link related notes. Scope: use the candidate's scope; if you merge candidates of different scope use `work`.
+Fields you write: title, description, scope, status (stable or deprecated), sources, tags, applies_to, triggers.
+If status is deprecated, also write `superseded_by: /<folder>/<slug>.md`.
+Do NOT write these fields. The script sets them: type, slug, category, generated, updated.
+Do NOT write or edit index.md or log.md. The script writes them.
+Link related notes with Markdown links: `[Title](/folder/slug.md)`. Do not use `[[wikilinks]]`.
+Scope: use the candidate's scope; if you merge candidates of different scope use `work`.
 
 Reply protocol. Write the notes with your tools. Then your final reply is ONLY these lines (no other prose):
 REJECT: {"id":"<candidate id>","reason":"<specific reason>"}      one per rejected candidate

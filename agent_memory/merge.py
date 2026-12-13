@@ -8,8 +8,11 @@ The shell decides, the model advises, files remember:
   lasting-rule candidates as `REJECT:` / `PROMOTE:` lines, which THIS script writes to
   `.state/merge-rejected.jsonl` and `.state/promote-proposal.md` (the model never sees `.state/`).
 - Afterwards every changed gold file is validated (YAML, required properties, filename == slug,
-  category matches folder, no secret hits, project notes keep their generated head). Anything wrong, or
-  any write outside gold/, aborts: gold is reset to HEAD, nothing is committed, the error is reported.
+  no secret hits, project notes keep their generated head, the model did not write index.md or log.md).
+  The script then stamps the OKF fields it owns (type, slug, category, generated, source resources),
+  converts wikilinks, rewrites index.md and log.md and checks the bundle. Anything wrong, or any write
+  outside gold/, aborts: gold is reset to HEAD, nothing is committed, the error is reported.
+- Before every commit the vault guard runs; a problem resets gold and reports `guard: <codes>`.
 - gold/ must be clean (committed) before a run so a reset can never destroy hand edits.
 - Commit message: `docs(memory): ...`. API key is unset and PKM_BATCH=1 so harvest flags the session.
 """
@@ -26,20 +29,25 @@ from dataclasses import asdict
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+import yaml
+
 from agent_memory.config import load_config
 from agent_memory.resources import data_text
 from agent_memory.cursor import Cursor
 from agent_memory.harvest import RunRow
-from agent_memory.okf import parse_front
+from agent_memory import guard, okf
+from agent_memory.okf import FOLDER_TYPE, parse_front
 from agent_memory.projects import MARKER
 from agent_memory.secret_scan import scan
 
 BATCH = 20
 TIMEOUT = 1500
 SNIPPET_MAX = 300
-REQUIRED = ("category", "scope", "status", "updated", "sources", "applies_to")
+REQUIRED = ("title", "description", "scope", "status", "sources", "tags", "applies_to", "triggers")
 FOLDER_CATEGORY = {"corrections": "correction", "preferences": "preference", "info": "info"}
-STATUSES = {"active", "superseded"}
+STATUS_NORMAL = {"stable": "stable", "active": "stable", "deprecated": "deprecated", "superseded": "deprecated"}
+MODEL_FORBIDDEN = ("gold/index.md", "gold/log.md")
+SUPERSEDED_RX = re.compile(r"^/(corrections|preferences|info)/[a-z0-9][a-z0-9-]*\.md$")
 SLUG_RX = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 SKIP_DIRS = {".git", ".venv", "bronze", "silver", "archive", ".state", "__pycache__", ".pytest_cache", "gold"}
 
@@ -58,6 +66,20 @@ def _git(root: Path, *args: str, check: bool = True) -> str:
         cmd += ["-c", "user.name=pkm", "-c", "user.email=pkm@localhost"]
     p = subprocess.run(cmd + list(args), capture_output=True, text=True, check=check)
     return p.stdout
+
+
+def model_label(merge_cmd: str) -> str:
+    """Model name after `--model` / `-m` (or `--model=x`), else the executable name."""
+    try:
+        parts = shlex.split(merge_cmd)
+    except ValueError:
+        parts = merge_cmd.split()
+    for i, a in enumerate(parts):
+        if a in ("--model", "-m") and i + 1 < len(parts):
+            return parts[i + 1]
+        if a.startswith("--model="):
+            return a.split("=", 1)[1]
+    return Path(parts[0]).name if parts else "unknown"
 
 
 def _snapshot(root: Path) -> dict[str, str]:
@@ -84,6 +106,8 @@ def _candidates(root: Path, since: date | None) -> list[dict]:
             try:
                 c = json.loads(line)
             except json.JSONDecodeError:
+                continue
+            if not isinstance(c, dict):
                 continue
             if c.get("id") in done:
                 continue
@@ -126,7 +150,7 @@ def _run_model(cfg, root: Path, prompt: str) -> str:
     env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
     env["PKM_BATCH"] = "1"
     cmd = shlex.split(cfg.merge_cmd)
-    if "claude" in Path(cmd[0]).name:
+    if "claude" in Path(cmd[0]).name and not any(a.startswith("--permission-mode") for a in cmd):
         cmd += ["--permission-mode", "acceptEdits", "--allowedTools", "Read", "Write", "Edit", "Glob", "Grep"]
     try:
         p = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=TIMEOUT,
@@ -175,6 +199,9 @@ def _validate(root: Path, changes: list[tuple[str, str]], deny: list[str]) -> li
         if hits:
             errs.append(f"{rel}: secret hit ({', '.join(hits)})")
             continue
+        if rel in MODEL_FORBIDDEN:
+            errs.append(f"{rel}: the script writes this file; the model must not")
+            continue
         if parts[1:2] == ("_dashboards",):
             continue
         if not rel.endswith(".md"):
@@ -200,21 +227,65 @@ def _validate(root: Path, changes: list[tuple[str, str]], deny: list[str]) -> li
         miss = [k for k in REQUIRED if fm.get(k) in (None, "", [])]
         if miss:
             errs.append(f"{rel}: missing {', '.join(miss)}")
-        slug = path.stem
-        if not SLUG_RX.match(slug) or ("slug" in fm and fm["slug"] != slug):
-            errs.append(f"{rel}: filename must equal slug (lowercase kebab-case)")
-        if fm.get("category") != FOLDER_CATEGORY[folder]:
-            errs.append(f"{rel}: category {fm.get('category')!r} does not match folder {folder}")
-        if fm.get("status") not in STATUSES:
-            errs.append(f"{rel}: status must be one of {sorted(STATUSES)}")
+        if not SLUG_RX.match(path.stem):
+            errs.append(f"{rel}: filename must be lowercase kebab-case")
+        status = STATUS_NORMAL.get(str(fm.get("status")))
+        if status is None:
+            errs.append(f"{rel}: status must be stable or deprecated")
+        if status == "deprecated" and not SUPERSEDED_RX.match(str(fm.get("superseded_by", ""))):
+            errs.append(f"{rel}: superseded_by must look like /<folder>/<slug>.md when status is deprecated")
         if fm.get("scope") not in ("work", "personal"):
             errs.append(f"{rel}: scope must be work or personal")
-        if not isinstance(fm.get("updated"), (date, str)) or not re.match(r"\d{4}-\d{2}-\d{2}", str(fm.get("updated"))):
-            errs.append(f"{rel}: updated must be YYYY-MM-DD")
-        for k in ("sources", "applies_to", "triggers"):
+        for k in ("title", "description"):
+            if not isinstance(fm.get(k), str) or not fm[k].strip():
+                errs.append(f"{rel}: {k} must be non-empty text")
+        for k in ("sources", "tags", "applies_to", "triggers"):
             if not isinstance(fm.get(k), list) or not fm.get(k):
                 errs.append(f"{rel}: {k} must be a non-empty list")
     return errs
+
+
+def _source_resources(root: Path) -> dict[str, str]:
+    """Candidate id -> `silver/<date>.jsonl` for every candidate in silver/."""
+    res: dict[str, str] = {}
+    for f in sorted((root / "silver").glob("*.jsonl")):
+        for line in f.read_text().splitlines():
+            try:
+                c = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(c, dict) and c.get("id"):
+                res.setdefault(str(c["id"]), f"silver/{f.name}")
+    return res
+
+
+def _stamp(root: Path, rel: str, resources: dict[str, str], by: str, at: str) -> None:
+    """Set the script-owned OKF fields on one validated concept note."""
+    gold = root / "gold"
+    path = root / rel
+    text = path.read_text()
+    m = okf._FRONT_RX.match(text)
+    fm, body = okf.parse_front(text), text[m.end():]
+    folder = path.parent.name
+    sources = []
+    for s in fm.get("sources") or []:
+        if isinstance(s, dict):
+            s = dict(s)
+            s.setdefault("resource", resources.get(str(s.get("id")), "silver/unknown"))
+            sources.append(s)
+        else:
+            sources.append({"id": str(s), "resource": resources.get(str(s), "silver/unknown")})
+    rest = {k: v for k, v in fm.items()
+            if k not in ("type", "slug", "category", "generated", "updated", "sources", "status")}
+    out = {"type": FOLDER_TYPE[folder], "slug": path.stem, "category": FOLDER_CATEGORY[folder],
+           "status": STATUS_NORMAL[str(fm["status"])], "sources": sources, **rest,
+           "generated": {"by": by, "at": at}}
+    head = yaml.safe_dump(out, sort_keys=False, allow_unicode=True, width=10_000)
+    path.write_text(f"---\n{head}---\n{okf.wikilinks_to_md(body, gold)}")
+
+
+def _guard_error(problems: list[str]) -> str:
+    return "guard: " + ", ".join(p.split(":", 1)[0] for p in problems) + ". " + " ".join(problems)
 
 
 def _reset_gold(root: Path) -> None:
@@ -250,6 +321,10 @@ def merge(root: Path, since: date | None = None) -> RunRow:
     if _changed(root):
         return finish("error", 0, 0, "gold/ has uncommitted changes; commit or discard them first")
 
+    problems = guard.check_vault(root, cfg.allowed_remotes)
+    if problems:
+        return finish("error", 0, 0, _guard_error(problems))
+
     cursor = Cursor(root)
     total_notes = total_cands = 0
     batches = [cands[i:i + BATCH] for i in range(0, len(cands), BATCH)]
@@ -275,8 +350,30 @@ def merge(root: Path, since: date | None = None) -> RunRow:
             errs = _validate(root, changes, deny)
             if errs:
                 raise Abort("invalid gold changes: " + "; ".join(errs))
+            notes = [rel for code, rel in changes
+                     if rel.endswith(".md") and (root / rel).exists()
+                     and len(Path(rel).parts) == 3 and Path(rel).parts[1] in FOLDER_CATEGORY]
+            if changes:
+                resources = _source_resources(root)
+                by = f"agent-memory/merge-{model_label(cfg.merge_cmd)}"
+                at = okf.now_iso()
+                for rel in notes:
+                    _stamp(root, rel, resources, by, at)
+                gold = root / "gold"
+                okf.write_index(gold)
+                if notes:
+                    okf.append_log(gold, date.today().isoformat(), [f"* **Update**: {Path(r).stem}" for r in notes])
+                bundle = okf.check_bundle(gold)
+                if bundle:
+                    raise Abort("OKF check failed: " + "; ".join(bundle))
+                problems = guard.check_vault(root, cfg.allowed_remotes)
+                if problems:
+                    raise Abort(_guard_error(problems))
         except Abort as e:
             _reset_gold(root)
+            msg = str(e)
+            if msg.startswith("guard:"):
+                return finish("error", total_cands, total_notes, msg)
             return finish("error", total_cands, total_notes, f"batch {n}/{len(batches)} aborted, nothing committed: {e}")
 
         by_id = {c["id"]: c for c in batch}
@@ -290,7 +387,6 @@ def merge(root: Path, since: date | None = None) -> RunRow:
             with open(state / "promote-proposal.md", "a") as fh:
                 for p in prop:
                     fh.write(f"- {p.get('rule')}\n  - why: {p.get('why', '')}\n  - from: {p.get('ids', [])}\n")
-        notes = [rel for code, rel in changes if rel.endswith(".md") and (root / rel).exists()]
         if changes:
             _git(root, "add", "-A", "--", "gold")
             kept = len(by_id) - len(rejects)

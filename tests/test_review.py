@@ -179,6 +179,21 @@ def test_summarise_gitHistoryAddedAndSuperseded(pkm_root):
     assert "info/new.md" in out.split("## Notes superseded")[1].split("\n## ")[0]
 
 
+def test_summarise_deprecatedCountedAndBadYamlSkipped(pkm_root):
+    def g(*a):
+        subprocess.run(["git", "-C", str(pkm_root), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
+    g("init", "-q")
+    _note(pkm_root, "info/new.md")
+    p = pkm_root / "gold/info/new.md"
+    p.write_text(p.read_text().replace("status: active", "status: deprecated"))
+    (pkm_root / "gold/info/bad.md").write_text("---\ntitle: [unclosed\n---\nbody\n")
+    g("add", "-A")
+    g("commit", "-q", "-m", "docs(memory): x")
+    out = summarise(date(2020, 1, 1), pkm_root)
+    sup = out.split("## Notes superseded")[1].split("\n## ")[0]
+    assert "info/new.md" in sup and "info/bad.md" not in sup
+
+
 def test_summarise_gitSinceDayCommitsIncluded_dayBeforeExcluded(pkm_root):
     import os
     from datetime import timedelta
