@@ -6,7 +6,7 @@ agent-memory reads your past sessions from several agent tools. It keeps the las
 
 ## Why it exists
 
-Each harness tool has its own memory, and that memory usually stays inside one project. You give the same correction again and again: "never force-push to main", "use UTC in logs". Each new session, repo or tool starts from zero.
+Each harness tool has its own memory, and that memory usually stays inside one project or harness. You give the same correction again and again: "never force-push to main", "use UTC in logs". Each new session, repo or tool starts from zero.
 
 agent-memory collects those lessons once. It keeps only the lessons that apply outside the project they came from. A rule you teach one agent then applies in every repo and every tool.
 
