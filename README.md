@@ -8,7 +8,7 @@ agent-memory reads your past sessions from several agent tools. It keeps the las
 
 Each harness tool has its own memory, and that memory usually stays inside one project or harness. You give the same correction again and again: "never force-push to main", "use UTC in logs". Each new session, repo or tool starts from zero.
 
-agent-memory collects those lessons once. It keeps only the lessons that apply outside the project they came from. A rule you teach one agent then applies in every repo and every tool.
+agent-memory collects those lessons once. It keeps only the lessons that apply outside the project they came from. A rule you teach one agent in one harness, then applies in every repo and every tool.
 
 Everything runs on your own machine, with your own agent CLI. The notes use the Open Knowledge Format (OKF) v0.3, so other tools can read them too.
 
