@@ -88,3 +88,14 @@ def test_show_noConfig_writesNoLog(pkm_root, capsys):
     _note(pkm_root / "gold", "info/a.md")
     assert _show(pkm_root, "info/a.md", capsys=capsys)[0] == 0
     assert not (pkm_root / ".state").exists()
+
+
+def test_show_refusesNonMarkdownFiles(pkm_root, capsys):
+    gold = pkm_root / "gold"
+    for rel in ("info/.env", "info/secrets.txt", ".obsidian/workspace.json"):
+        (gold / rel).parent.mkdir(parents=True, exist_ok=True)
+        (gold / rel).write_text("SECRET=1\n")
+    os.symlink(gold / "info" / "secrets.txt", gold / "info" / "x.md")
+    for rel in ("info/.env", "info/secrets.txt", ".obsidian/workspace.json", "info/x.md"):
+        rc, out, err = _show(pkm_root, rel, capsys=capsys)
+        assert (rc, out, err) == (1, "", f"no such note: {rel}\n"), rel

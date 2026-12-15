@@ -171,3 +171,24 @@ def test_recall_logsPageAndShownNotes(pkm_root, capsys):
     run(pkm_root, "recall", "foo", "--page", "2", capsys=capsys)
     rec = json.loads((pkm_root / ".state" / "usage.jsonl").read_text().splitlines()[0])
     assert rec["cmd"] == "recall" and rec["page"] == 2 and rec["notes"] and rec["notes"][0].startswith("info/")
+
+
+def test_recall_noteWithHugeTriggerListStillWithinBudget(pkm_root, capsys):
+    triggers = ", ".join(f"trigger-number-{i}" for i in range(150))
+    note(pkm_root / "gold", "info/a.md", "Alpha", "b", category="info", triggers=f"[foo, {triggers}]",
+         tags=f"[{triggers}]", description="d")
+    out = run(pkm_root, "recall", "foo", capsys=capsys)[1]
+    body, footer = out.rstrip("\n").rsplit("\n\n", 1)
+    assert len(body) + 1 <= 1500
+    assert yaml.safe_load(body)[0]["path"] == "info/a.md"
+    assert footer == "page 1 of 1 (1 matches)"
+
+
+def test_recall_nextCommandForQueryStartingWithDash(pkm_root, capsys):
+    many(pkm_root / "gold", query_trigger="cache")
+    rc, out, _ = run(pkm_root, "recall", "--", "-cache", capsys=capsys)
+    footer = out.rstrip("\n").rsplit("\n\n", 1)[1]
+    argv = shlex.split(footer.split("- next: ", 1)[1])
+    assert argv[argv.index("--") + 1] == "-cache" and argv.index("--page") < argv.index("--")
+    rc2, out2, _ = run(pkm_root, *argv[3:], capsys=capsys)
+    assert rc2 == 0 and out2.rstrip("\n").rsplit("\n\n", 1)[1].startswith("page 2 of")

@@ -112,7 +112,7 @@ def load_notes(gold: Path, personal: bool = False) -> list[Note]:
     return notes
 
 
-def _clip(line: str, room: int) -> str:
+def clip(line: str, room: int) -> str:
     """Cut a line to at most room chars at a word boundary, ending with an ellipsis."""
     if len(line) <= room:
         return line
@@ -143,7 +143,7 @@ def render(notes: list[Note], max_chars: int) -> str:
                 continue
             room = max_chars - used - 1
             if len(ln) > room:
-                clipped = _clip(ln, room)
+                clipped = clip(ln, room)
                 if clipped:
                     lines.append(clipped)
                     used += len(clipped) + 1

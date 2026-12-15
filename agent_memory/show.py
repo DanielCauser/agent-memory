@@ -30,8 +30,8 @@ def read_note(gold: Path, rel: str, personal: bool = False) -> str:
     except ValueError:
         raise NoteNotFound(rel) from None
     given = Path(rel).parts
-    if not target.is_file():
-        raise NoteNotFound(rel)
+    if not target.is_file() or Path(rel).suffix != ".md" or target.suffix != ".md":
+        raise NoteNotFound(rel)  # recall only returns .md files, so show does too
     try:
         text = target.read_text()
     except (OSError, UnicodeDecodeError):

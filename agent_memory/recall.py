@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from agent_memory.notes import Note, _clip, load_notes, log_usage, recency
+from agent_memory.notes import Note, clip, load_notes, log_usage, recency
 
 
 STOP = {"the", "and", "for", "what", "am", "on", "with", "how", "my", "are", "is", "working"}
@@ -49,16 +49,17 @@ def rank(query: str, gold: Path, personal: bool = False) -> list[tuple[float, No
     return scored
 
 
-def format_block(n: Note, desc_limit: int | None = None, title_limit: int | None = None) -> str:
+def format_block(n: Note, desc_limit: int | None = None, title_limit: int | None = None,
+                 triggers_keep: int | None = None, tags_keep: int | None = None) -> str:
     """One recall match as a YAML list item. Keys with no value are left out. Ends with a newline."""
     title, desc = n.title, " ".join(n.description.split())
     if title_limit is not None:
-        title = _clip(title, title_limit)
+        title = clip(title, title_limit)
     if desc_limit is not None:
-        desc = _clip(desc, desc_limit)
+        desc = clip(desc, desc_limit)
     day = recency(n)
     fields = {"path": n.rel, "title": title, "description": desc, "category": n.category(),
-              "tags": n.tags(), "triggers": n.values("triggers"),
+              "tags": n.tags()[:tags_keep], "triggers": n.values("triggers")[:triggers_keep],
               "updated": date.fromordinal(day) if day else None}
     block = {k: v for k, v in fields.items() if v not in (None, "", [])}
     return yaml.safe_dump([block], sort_keys=False, default_flow_style=None, allow_unicode=True, width=10**6)
@@ -77,14 +78,19 @@ def _largest(fits, hi: int) -> int:
 
 
 def fit_block(n: Note, budget: int) -> str:
-    """The block, cut to the budget if needed: description first, then title. Path is never cut."""
+    """The block, trimmed to the budget if needed: description, then title, then triggers, then tags.
+    The path is never cut."""
     if len(format_block(n)) <= budget:
         return format_block(n)
-    desc = _largest(lambda k: len(format_block(n, desc_limit=k)) <= budget, len(n.description))
-    if desc >= 0:
-        return format_block(n, desc_limit=desc)
-    title = _largest(lambda k: len(format_block(n, desc_limit=0, title_limit=k)) <= budget, len(n.title))
-    return format_block(n, desc_limit=0, title_limit=max(title, 0))
+    steps = [("desc_limit", len(n.description), {}),
+             ("title_limit", len(n.title), {"desc_limit": 0}),
+             ("triggers_keep", len(n.values("triggers")), {"desc_limit": 0, "title_limit": 0}),
+             ("tags_keep", len(n.tags()), {"desc_limit": 0, "title_limit": 0, "triggers_keep": 0})]
+    for name, hi, fixed in steps:
+        k = _largest(lambda k: len(format_block(n, **fixed, **{name: k})) <= budget, hi)
+        if k >= 0:
+            return format_block(n, **fixed, **{name: k})
+    return format_block(n, desc_limit=0, title_limit=0, triggers_keep=0, tags_keep=0)
 
 
 def build_pages(notes: list[Note], budget: int = 1500) -> list[list[Note]]:
@@ -116,7 +122,8 @@ def recall(query: str, gold: Path, personal: bool = False, page: int = 1,
         return f"no matches on page {page} ({len(pages)} pages, {len(hits)} matches)"
     footer = f"page {page} of {len(pages)} ({len(hits)} matches)"
     if page < len(pages):
-        argv = ["pkm", *(["--root", root_flag] if root_flag else []), "recall", query,
-                *(["--personal"] if personal else []), "--page", str(page + 1)]
+        opts = [*(["--personal"] if personal else []), "--page", str(page + 1)]
+        tail = [*opts, "--", query] if query.startswith("-") else [query, *opts]
+        argv = ["pkm", *(["--root", root_flag] if root_flag else []), "recall", *tail]
         footer += f" - next: {shlex.join(argv)}"
     return "".join(fit_block(n, max_chars) for n in shown) + "\n" + footer
