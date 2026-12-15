@@ -148,3 +148,11 @@ def test_recall_unwritableState_stillReturnsOutput(tmp_path):
     (tmp_path / "config.toml").write_text("")
     (tmp_path / ".state").write_text("a file, not a folder")
     assert "A" in recall("foo", gold)
+
+
+def test_recall_descriptionOnlyMatchRanksAboveBodyOnly(tmp_path):
+    gold = tmp_path / "gold"
+    note(gold, "info/body.md", "Alpha", "Mentions kubernetes in the body.", category="info")
+    note(gold, "info/desc.md", "Beta", "Nothing relevant.", category="info", description="Kubernetes upgrade steps")
+    out = recall("kubernetes", gold)
+    assert out.index("path: info/desc.md") < out.index("path: info/body.md")
