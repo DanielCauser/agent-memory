@@ -59,6 +59,7 @@ What each command does:
 | `pkm instructions` | Prints text for your `CLAUDE.md` or `AGENTS.md`. Paste it yourself. |
 | `pkm hook <name>` | Prints the read-back wiring and an allowlist snippet for the harness. Paste it yourself. |
 | `pkm doctor` | Checks the setup. The exit code is non-zero if a check fails. A warning does not fail. |
+| `pkm show <path>` | Prints one note in full. Use the path that `pkm recall` printed. Add `--personal` to read personal notes. |
 
 `pkm` never edits your instruction files or settings. It prints; you paste.
 

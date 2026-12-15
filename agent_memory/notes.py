@@ -75,20 +75,28 @@ def _first_sentence(body: str) -> str:
     return m.group(1) if m else text
 
 
+def is_visible(parts: tuple[str, ...], fm: dict, personal: bool) -> bool:
+    """The one rule for which notes recall and show may return. `parts` is the path below gold."""
+    if len(parts) < 2 or EXCLUDED_DIRS & set(parts[:-1]) or parts[-1] in RESERVED:
+        return False
+    if str(fm.get("status", "")).lower() in EXCLUDED_STATUS:
+        return False
+    return not (fm.get("scope") == "personal" and not personal)
+
+
 def load_notes(gold: Path, personal: bool = False) -> list[Note]:
     """Active, non-archived notes under gold/<folder>/*.md; personal ones only if asked."""
     notes = []
     for p in sorted(gold.rglob("*.md")) if gold.is_dir() else []:
-        if EXCLUDED_DIRS & set(p.relative_to(gold).parts[:-1]) or len(p.relative_to(gold).parts) < 2:
-            continue
-        if p.name in RESERVED:
+        parts = p.relative_to(gold).parts
+        if len(parts) < 2 or EXCLUDED_DIRS & set(parts[:-1]) or p.name in RESERVED:
             continue
         text = p.read_text()
         try:
             fm = parse_front(text)
         except (ValueError, yaml.YAMLError):
             fm = {}
-        if str(fm.get("status", "")).lower() in EXCLUDED_STATUS or (fm.get("scope") == "personal" and not personal):
+        if not is_visible(parts, fm, personal):
             continue
         rest = re.sub(r"\A---\n.*?\n---\n?", "", text, count=1, flags=re.S)
         lines = rest.splitlines()

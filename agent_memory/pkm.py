@@ -19,6 +19,9 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("recall")
     r.add_argument("query")
     r.add_argument("--personal", action="store_true")
+    sh = sub.add_parser("show", help="print one note in full (path as printed by recall)")
+    sh.add_argument("path")
+    sh.add_argument("--personal", action="store_true")
     c = sub.add_parser("context")
     c.add_argument("--cwd", default=".")
     c.add_argument("--hook", action="store_true", help="wrap as SessionStart hook JSON")
@@ -122,6 +125,14 @@ def main(argv: list[str] | None = None) -> int:
         out = recall(args.query, gold, personal=args.personal)
         if out:
             print(out)
+    elif args.cmd == "show":
+        from agent_memory.show import NoteNotFound, read_note
+        try:
+            text = read_note(gold, args.path, personal=args.personal)
+        except NoteNotFound:
+            print(f"no such note: {args.path}", file=sys.stderr)
+            return 1
+        sys.stdout.write(text)
     elif args.cmd == "context":
         if os.environ.get("PKM_BATCH") == "1":
             return 0
