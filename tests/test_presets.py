@@ -97,3 +97,15 @@ def test_hookDocs_noClaimThatHarnessHasNoHook():
     for p in PRESETS.values():
         assert " has no session-start hook" not in p.hook_doc.lower()
         assert "has no session" not in p.hook_doc.lower()
+
+
+def test_allowlistSnippets_allowPkmShow():
+    assert "Bash(pkm show:*)" in allowlist_snippet("claude")
+    assert 'prefix_rule(pattern=["pkm", "show"], decision="allow")' in allowlist_snippet("codex")
+    assert "pkm show" in allowlist_snippet("opencode")
+    assert "pkm show" in allowlist_snippet("pi")
+
+
+def test_hookDocs_tellAgentToReadWithPkmShow():
+    for name, p in PRESETS.items():
+        assert "pkm show" in p.hook_doc, name

@@ -307,3 +307,10 @@ def test_hook_differentRoot_warns(vault):
     h.write_text(h.read_text().replace(f"--root {shlex.quote(str(vault.resolve()))}", "--root /other"))
     c = [x for x in run(vault) if x.name == "pre-push hook"][0]
     assert not c.ok and c.level == "warn"
+
+
+def test_instructions_explainSearchReadPage(capsys):
+    assert main(["instructions"]) == 0
+    out = capsys.readouterr().out
+    assert "pkm show <path>" in out and "before you act on a memory" in out.lower()
+    assert "next:" in out and "Don't browse the vault directly" in out

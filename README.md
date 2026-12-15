@@ -192,11 +192,35 @@ allowed_remotes = ["git@example.com:me/my-memory.git"]
 
 `pkm init` also installs a `pre-push` hook in the vault. It runs the full `pkm guard`: the vault checks (rules 1 to 4, and git errors) and a check of the push URL. Any problem blocks the push. You can bypass a hook with `git push --no-verify`. The hard guard is in merge, and merge never pushes. Run `pkm guard` to check the vault at any time.
 
+## Read-back: recall, show and pages
+
+Read-back has two steps. The agent controls both.
+
+1. `pkm recall "<query>"` prints one frontmatter summary for each match. It does not print note bodies. A page holds as many summaries as fit in 1,500 characters. The last line gives the page number and the command for the next page.
+2. `pkm show <path>` prints one note in full, exactly as stored. Use the path from a summary.
+
+```
+- path: projects/widget-router.md
+  title: Widget router migration
+  description: 'Moving the widget router to the new event bus: blocked on auth.'
+  category: project
+  tags: [widgets, router]
+  triggers: [router, event bus]
+  updated: 2026-11-15
+
+page 1 of 3 (24 matches) - next: pkm recall router --page 2
+```
+
+Use `--page N` to read page N, counting from 1. Add `--personal` to include personal notes in both commands. `pkm show` refuses paths outside the vault, and notes that recall hides.
+
+`pkm context` is not paged. It still prints short body excerpts at session start.
+
 ## Permissions
 
-- Read-back works in sandboxed harnesses. `pkm recall` and `pkm context` only read the vault. They also try to append to `.state/usage.jsonl`. If the sandbox blocks that write, they carry on without it.
+- Read-back works in sandboxed harnesses. `pkm recall`, `pkm show` and `pkm context` only read the vault. They also try to append to `.state/usage.jsonl`. If the sandbox blocks that write, they carry on without it.
 - Headless merge needs edit rights in `gold/` only. The Claude Code preset allows edits and the tools Read, Write, Edit, Glob and Grep. The Codex preset uses `--sandbox workspace-write`. No preset uses a mode that bypasses permissions. After each batch, merge checks that nothing outside `gold/` changed.
-- To skip the approval prompt for read-back, add the allowlist snippet from `pkm hook <name>` to your harness settings. For Claude Code it allows `Bash(pkm recall:*)` and `Bash(pkm context:*)`.
+- To skip the approval prompt for read-back, add the allowlist snippet from `pkm hook <name>` to your harness settings. For Claude Code it allows `Bash(pkm recall:*)`, `Bash(pkm show:*)` and `Bash(pkm context:*)`.
+- The next-page command that `pkm recall` prints starts with `pkm --root <path>` when you gave `--root`. That form does not match `Bash(pkm recall:*)`. Set `PKM_ROOT` in your environment instead of passing `--root`.
 - macOS protects `~/Documents`, `~/Desktop`, `~/Downloads` and iCloud folders. A scheduled job can fail there with "Operation not permitted". The default `~/.agent-memory` is not protected. `pkm init` and `pkm doctor` warn if the vault is in a protected folder.
 
 ## Privacy
@@ -206,6 +230,28 @@ allowed_remotes = ["git@example.com:me/my-memory.git"]
 - Extract sees full transcripts. Use a model you trust, or a local model.
 - Merge sends the merge model candidate lessons and snippets (300 characters at most, secret-scanned), the curation rubric and an index of your existing notes. The model runs in `gold/` and can read every note there. It never sees transcripts.
 - `pkm run` removes `ANTHROPIC_API_KEY` from the environment of its stages, so `claude` uses your logged-in account.
+
+## Upgrading an existing install
+
+Version 0.1.1 changes the `pkm recall` output and adds `pkm show`. Your installed instructions and allowlists do not change by themselves. Update them once:
+
+```bash
+uv tool install --force git+https://github.com/DanielCauser/agent-memory@v0.1.1
+pkm instructions
+pkm hook <harness>
+```
+
+Replace the Personal memory text in your instruction file with the new `pkm instructions` output. Then change your harness as follows:
+
+| Harness | What to change |
+|---|---|
+| Claude Code | Add `Bash(pkm show:*)` to the allow list in `~/.claude/settings.json`. |
+| Codex CLI | Add the `pkm show` rule to `~/.codex/rules/pkm.rules`. |
+| opencode | Allow `pkm show *` in the `permission` key of `opencode.json`. |
+| pi | Nothing to allow. Approve `pkm show` when pi asks. |
+| Copilot CLI | Nothing to allow. Approve `pkm show` when Copilot asks. |
+
+Check the result: run `pkm recall git`, then `pkm show <path>` with a path from the output.
 
 ## Upgrading from a pre-release vault
 

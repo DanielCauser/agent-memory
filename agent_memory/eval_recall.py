@@ -130,7 +130,7 @@ def report(results: list[dict], cases: list[dict], gold: Path, k: int, previous:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="eval_recall")
     ap.add_argument("--cases", type=Path, default=None)
-    ap.add_argument("-k", type=int, default=5, help="cut-off; recall shows 5 notes by default")
+    ap.add_argument("-k", type=int, default=5, help="cut-off: how many top-ranked notes count as returned (a recall page holds as many as fit its character budget)")
     ap.add_argument("--save", type=Path, help="write summary + per-case results as JSON")
     ap.add_argument("--compare", type=Path, help="previous --save output to diff against")
     args = ap.parse_args(argv)

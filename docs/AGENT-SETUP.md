@@ -87,7 +87,7 @@ Verify: exit code 0 and no `FAIL` line. The `schedule` line starts with `OK`. If
 
 Run `pkm recall git`.
 
-Verify: exit code 0. The output can be empty if the vault has no matching notes yet.
+Verify: exit code 0. The output can be empty if the vault has no matching notes yet. If the output lists a `path:`, run `pkm show <path>`. The exit code must be 0 and the output is the full note.
 
 ## Done
 
