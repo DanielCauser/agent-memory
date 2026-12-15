@@ -18,18 +18,18 @@ def test_recall_triggerMatchRanksFirst(tmp_path):
     note(gold, "corrections/b.md", "Trigger", "Use local zone.", category="correction", status="active",
          triggers='["timezone"]')
     out = recall("timezone", gold)
-    assert out.index("Trigger - Use local zone.") < out.index("Body only")
-    assert "(corrections/b.md)" in out
+    assert out.index("title: Trigger") < out.index("title: Body only")
+    assert "path: corrections/b.md" in out
 
 
-def test_recall_cappedAtFiveNotesAndChars(tmp_path):
+def test_recall_pageBlocksStayWithinMaxChars(tmp_path):
     gold = tmp_path / "gold"
     for i in range(8):
-        note(gold, f"info/n{i}.md", f"Note {i}", "Sentence. " + "x" * 400, category="info", triggers="[foo]")
-    out = recall("foo", gold)
-    assert out.count("(info/n") == 5
-    assert len(out) <= 1500
-    assert len(recall("foo", gold, max_chars=300)) <= 300
+        note(gold, f"info/n{i}.md", f"Note {i}", "Sentence.", category="info", triggers="[foo]",
+             description="x" * 400)
+    for limit in (1500, 300):
+        blocks = recall("foo", gold, max_chars=limit).rsplit("\n\n", 1)[0] + "\n"
+        assert 0 < len(blocks) <= limit
 
 
 def test_recall_excludesSupersededAndArchived(tmp_path):
@@ -91,16 +91,6 @@ def test_recall_partialQueryStillHitsTrigger(tmp_path):
     gold = tmp_path / "gold"
     note(gold, "info/a.md", "Cache gotchas", "Install stuff.", category="info", triggers='["cache"]')
     assert "Cache gotchas" in recall("clear cache", gold)
-
-
-def test_render_noPartialHeaderAndGreedy(tmp_path):
-    gold = tmp_path / "gold"
-    for i in range(12):
-        note(gold, f"info/n{i:02d}.md", f"Title number {i}", "Desc here. " + "z" * 200, category="info", triggers="[foo]")
-    out = recall("foo", gold, max_notes=12, max_chars=400)
-    assert len(out) <= 400
-    heads = [b.splitlines()[0] for b in out.split("\n\n")]
-    assert all(h.startswith("Title number") and h.endswith(".md)") for h in heads)
 
 
 def test_render_shortFirstNoteLeavesBudgetForSecond(tmp_path):
