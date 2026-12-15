@@ -233,10 +233,10 @@ Use `--page N` to read page N, counting from 1. Add `--personal` to include pers
 
 ## Upgrading an existing install
 
-Version 0.1.1 changes the `pkm recall` output and adds `pkm show`. Your installed instructions and allowlists do not change by themselves. Update them once:
+Version 0.2.0 changes the `pkm recall` output and adds `pkm show`. Your installed instructions and allowlists do not change by themselves. Update them once:
 
 ```bash
-uv tool install --force git+https://github.com/DanielCauser/agent-memory@v0.1.1
+uv tool install --force git+https://github.com/DanielCauser/agent-memory@v0.2.0
 pkm instructions
 pkm hook <harness>
 ```
