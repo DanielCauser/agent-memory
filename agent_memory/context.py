@@ -50,5 +50,5 @@ def context(cwd: Path, gold: Path, max_chars: int = 1000, home: Path | None = No
     hits = [n for n in load_notes(gold) if names & set(n.tags())
             and (n.category() != "project" or str(n.fm.get("status", "")).lower() not in EXCLUDED_STATUS)]
     hits.sort(key=lambda n: (ORDER.get(n.category(), 9), -recency(n), n.rel))
-    log_usage(gold.parent, cwd=str(cwd), query=None, notes=[n.rel for n in hits])
+    log_usage(gold.parent, cmd="context", cwd=str(cwd), query=None, notes=[n.rel for n in hits])
     return render(hits, max_chars)

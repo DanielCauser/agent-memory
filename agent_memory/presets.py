@@ -28,7 +28,7 @@ class Preset:
 
 _CLAUDE_HOOK = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": 'pkm context --cwd "$PWD" --hook'}]}]}}
 
-_CLAUDE_ALLOW = {"permissions": {"allow": ["Bash(pkm recall:*)", "Bash(pkm context:*)"]}}
+_CLAUDE_ALLOW = {"permissions": {"allow": ["Bash(pkm recall:*)", "Bash(pkm show:*)", "Bash(pkm context:*)"]}}
 
 # claude. Source: `claude --help` (Claude Code, run locally 2026-12-13).
 #   -p/--print                  headless, reply on stdout
@@ -45,7 +45,7 @@ _CLAUDE = Preset(
         "1. Add this SessionStart hook to ~/.claude/settings.json (merge it with your existing hooks):\n"
         + json.dumps(_CLAUDE_HOOK, indent=2)
         + "\n2. Add one line to ~/.claude/CLAUDE.md: "
-        "\"Before you start work, run `pkm recall \\\"<topic>\\\"` for past decisions.\"\n"
+        "\"Before you start work, run `pkm recall \\\"<topic>\\\"` for past decisions. Read a match with `pkm show <path>` before you act on it.\"\n"
     ),
 )
 
@@ -64,7 +64,7 @@ _CODEX = Preset(
     hook_doc=(
         "pkm does not wire a session-start hook for Codex. Use the instruction file instead.\n"
         "Add this line to ~/.codex/AGENTS.md. pkm never edits this file.\n"
-        "\"Before you start work, run `pkm context --cwd \\\"$PWD\\\"` and `pkm recall \\\"<topic>\\\"` for past decisions.\"\n"
+        "\"Before you start work, run `pkm context --cwd \\\"$PWD\\\"` and `pkm recall \\\"<topic>\\\"` for past decisions. Read a match with `pkm show <path>` before you act on it.\"\n"
     ),
 )
 
@@ -79,7 +79,7 @@ _OPENCODE = Preset(
     hook_doc=(
         "pkm does not wire a session-start hook for opencode. Use the instruction file instead.\n"
         "Add this line to ~/.config/opencode/AGENTS.md. pkm never edits this file.\n"
-        "\"Before you start work, run `pkm context --cwd \\\"$PWD\\\"` and `pkm recall \\\"<topic>\\\"` for past decisions.\"\n"
+        "\"Before you start work, run `pkm context --cwd \\\"$PWD\\\"` and `pkm recall \\\"<topic>\\\"` for past decisions. Read a match with `pkm show <path>` before you act on it.\"\n"
         "For merge, opencode has no flag that limits edits to the working folder.\n"
         "Set `permission` in opencode.json so edits are allowed and shell commands are denied. See https://opencode.ai/docs/permissions/.\n"
     ),
@@ -98,7 +98,7 @@ _PI = Preset(
     hook_doc=(
         "pkm does not wire a session-start hook for pi. Use the instruction file instead.\n"
         "Add this line to ~/.pi/agent/AGENTS.md. pkm never edits this file.\n"
-        "\"Before you start work, run `pkm context --cwd \\\"$PWD\\\"` and `pkm recall \\\"<topic>\\\"` for past decisions.\"\n"
+        "\"Before you start work, run `pkm context --cwd \\\"$PWD\\\"` and `pkm recall \\\"<topic>\\\"` for past decisions. Read a match with `pkm show <path>` before you act on it.\"\n"
         "pi has no per-command allowlist. Keep the bash tool on, and approve `pkm` calls when pi asks.\n"
     ),
 )
@@ -110,17 +110,18 @@ _ALLOWLIST_OTHER = {
     "codex": (
         "Codex has no JSON allowlist. Use a rules file, for example ~/.codex/rules/pkm.rules:\n"
         'prefix_rule(pattern=["pkm", "recall"], decision="allow")\n'
+        'prefix_rule(pattern=["pkm", "show"], decision="allow")\n'
         'prefix_rule(pattern=["pkm", "context"], decision="allow")\n'
-        "If your Codex version lacks rules files, approve `pkm recall` and `pkm context` when Codex asks.\n"
+        "If your Codex version lacks rules files, approve `pkm recall`, `pkm show` and `pkm context` when Codex asks.\n"
     ),
     # opencode permissions: https://opencode.ai/docs/permissions/. NOT VERIFIED on a live CLI.
     "opencode": (
-        "Set the `permission` key in opencode.json so `pkm recall *` and `pkm context *` are allowed.\n"
+        "Set the `permission` key in opencode.json so `pkm recall *`, `pkm show *` and `pkm context *` are allowed.\n"
         "See https://opencode.ai/docs/permissions/ for the exact syntax of your version.\n"
-        "If unsure, approve `pkm recall` and `pkm context` when opencode asks.\n"
+        "If unsure, approve `pkm recall`, `pkm show` and `pkm context` when opencode asks.\n"
     ),
     "pi": (
-        "pi has no per-command allowlist. Approve `pkm recall` and `pkm context` when pi asks.\n"
+        "pi has no per-command allowlist. Approve `pkm recall`, `pkm show` and `pkm context` when pi asks.\n"
     ),
 }
 
@@ -130,7 +131,7 @@ def preset_names() -> list[str]:
 
 
 def allowlist_snippet(harness: str) -> str:
-    """Text that lets a harness run `pkm recall` and `pkm context` without a prompt. Raises KeyError if unknown."""
+    """Text that lets a harness run `pkm recall`, `pkm show` and `pkm context` without a prompt. Raises KeyError if unknown."""
     if harness not in PRESETS:
         raise KeyError(harness)
     if harness == "claude":

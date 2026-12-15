@@ -3,7 +3,7 @@ bronze/
 silver/
 .state/
 /config.toml
-.venv/
+.venv
 archive/
 __pycache__/
 .pytest_cache/

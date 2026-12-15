@@ -153,23 +153,32 @@ def summarise(since: date, root: Path, today: date | None = None) -> str:
     out += ["## Rejected candidates", "", f"- total rejected: {len(rejected)}"]
     out += [f"- {p}: {n}" for p, n in prefixes.most_common(5)] + [""]
 
-    recalls, pushes = Counter(), Counter()
+    recalls, pushes, shows = Counter(), Counter(), Counter()
     note_r: Counter = Counter()
     note_p: Counter = Counter()
+    note_s: Counter = Counter()
     for u in usage:
         h = _clean(u.get("harness") or "unknown")
-        push = u.get("query") is None
+        cmd = u.get("cmd") or ("context" if u.get("query") is None else "recall")  # old records have no cmd
+        if cmd == "show":
+            shows[h] += 1
+            if u.get("path"):
+                note_s[_clean(u["path"])] += 1
+            continue
+        push = cmd == "context"
         (pushes if push else recalls)[h] += 1
         for n in u.get("notes") or []:
             (note_p if push else note_r)[_clean(n)] += 1
     out += ["## Recalls and pushes per harness", ""]
-    harnesses = sorted(set(recalls) | set(pushes))
-    out += _bullets([f"{h}: {recalls[h]} recalls, {pushes[h]} pushes" for h in harnesses], "no usage logged")
+    harnesses = sorted(set(recalls) | set(pushes) | set(shows))
+    out += _bullets([f"{h}: {recalls[h]} recalls, {pushes[h]} pushes, {shows[h]} shows" for h in harnesses],
+                    "no usage logged")
     out += ["- Only Claude sets its harness name automatically; pi and Copilot log as unknown, "
             "so unknown rows may belong to either.", ""]
     out += ["## Returns per note", ""]
-    out += _bullets([f"{n}: {note_r[n]} recalls, {note_p[n]} pushes"
-                     for n in sorted(set(note_r) | set(note_p), key=lambda n: (-(note_r[n] + note_p[n]), n))],
+    out += _bullets([f"{n}: {note_r[n]} recalls, {note_p[n]} pushes, {note_s[n]} shows"
+                     for n in sorted(set(note_r) | set(note_p) | set(note_s),
+                                     key=lambda n: (-(note_r[n] + note_p[n] + note_s[n]), n))],
                     "no notes returned") + [""]
 
     notes = load_notes(root / "gold", personal=True)

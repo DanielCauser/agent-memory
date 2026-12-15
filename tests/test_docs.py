@@ -179,3 +179,8 @@ def test_config_template_does_not_claim_pi_example():
 
 def test_scorecard_docs_say_checkout_needed():
     assert "from a checkout" in _text(README)
+
+
+@pytest.mark.parametrize("needle", ["pkm show", "--page", "Bash(pkm show:*)", "Upgrading an existing install", "PKM_ROOT"])
+def test_readme_documents_show_paging_and_upgrade(needle):
+    assert needle in _text(README)

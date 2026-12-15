@@ -220,3 +220,17 @@ def test_summarise_firstDailyToday_noCompletedDays(pkm_root):
     _jl(pkm_root / ".state" / "runs.jsonl", [_run("2026-11-18T12:00:00Z", "daily")])
     sec = _daily_section(summarise(SINCE, pkm_root, today=date(2026, 11, 18)))
     assert "no completed days to check yet" in sec and "from 2026-11-18" not in sec
+
+
+def test_summarise_classifiesByCmdAndCountsShows(pkm_root):
+    _note(pkm_root, "info/a.md")
+    _jl(pkm_root / ".state" / "usage.jsonl", [
+        {**_use("2026-11-16T12:00:00+00:00", "claude", "q", ["info/a.md"]), "cmd": "recall"},
+        {**_use("2026-11-16T12:01:00+00:00", "claude", None, ["info/a.md"]), "cmd": "context"},
+        {"ts": "2026-11-16T12:02:00+00:00", "harness": "claude", "cwd": "/x", "cmd": "show", "path": "info/a.md"},
+        _use("2026-11-16T12:03:00+00:00", "unknown", None, ["info/a.md"]),  # old record: no cmd, no query = push
+    ])
+    out = summarise(SINCE, pkm_root)
+    assert "claude: 1 recalls, 1 pushes, 1 shows" in out
+    assert "unknown: 0 recalls, 1 pushes, 0 shows" in out
+    assert "info/a.md: 1 recalls, 2 pushes, 1 shows" in out

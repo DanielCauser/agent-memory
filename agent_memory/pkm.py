@@ -11,6 +11,13 @@ from agent_memory.config import load_config, resolve_root
 from agent_memory.presets import preset_names
 
 
+def _page(value: str) -> int:
+    n = int(value)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return n
+
+
 def build_parser() -> argparse.ArgumentParser:
     """The pkm argument parser. Public so tests and docs checks can list the subcommands."""
     ap = argparse.ArgumentParser(prog="pkm")
@@ -19,6 +26,10 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("recall")
     r.add_argument("query")
     r.add_argument("--personal", action="store_true")
+    r.add_argument("--page", type=_page, default=1, metavar="N", help="page of results, from 1 (default: 1)")
+    sh = sub.add_parser("show", help="print one note in full (path as printed by recall)")
+    sh.add_argument("path")
+    sh.add_argument("--personal", action="store_true")
     c = sub.add_parser("context")
     c.add_argument("--cwd", default=".")
     c.add_argument("--hook", action="store_true", help="wrap as SessionStart hook JSON")
@@ -119,9 +130,19 @@ def main(argv: list[str] | None = None) -> int:
     gold = resolve_root(args.root) / "gold"
     if args.cmd == "recall":
         from agent_memory.recall import recall
-        out = recall(args.query, gold, personal=args.personal)
+        out = recall(args.query, gold, personal=args.personal, page=args.page, root_flag=args.root)
         if out:
             print(out)
+    elif args.cmd == "show":
+        from agent_memory.show import NoteNotFound, read_note
+        try:
+            text = read_note(gold, args.path, personal=args.personal)
+        except NoteNotFound:
+            print(f"no such note: {args.path}", file=sys.stderr)
+            return 1
+        sys.stdout.write(text)
+        from agent_memory.notes import log_usage
+        log_usage(gold.parent, cmd="show", cwd=os.getcwd(), path=args.path)
     elif args.cmd == "context":
         if os.environ.get("PKM_BATCH") == "1":
             return 0

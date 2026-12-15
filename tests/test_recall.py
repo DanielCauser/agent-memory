@@ -18,18 +18,18 @@ def test_recall_triggerMatchRanksFirst(tmp_path):
     note(gold, "corrections/b.md", "Trigger", "Use local zone.", category="correction", status="active",
          triggers='["timezone"]')
     out = recall("timezone", gold)
-    assert out.index("Trigger - Use local zone.") < out.index("Body only")
-    assert "(corrections/b.md)" in out
+    assert out.index("title: Trigger") < out.index("title: Body only")
+    assert "path: corrections/b.md" in out
 
 
-def test_recall_cappedAtFiveNotesAndChars(tmp_path):
+def test_recall_pageBlocksStayWithinMaxChars(tmp_path):
     gold = tmp_path / "gold"
     for i in range(8):
-        note(gold, f"info/n{i}.md", f"Note {i}", "Sentence. " + "x" * 400, category="info", triggers="[foo]")
-    out = recall("foo", gold)
-    assert out.count("(info/n") == 5
-    assert len(out) <= 1500
-    assert len(recall("foo", gold, max_chars=300)) <= 300
+        note(gold, f"info/n{i}.md", f"Note {i}", "Sentence.", category="info", triggers="[foo]",
+             description="x" * 400)
+    for limit in (1500, 300):
+        blocks = recall("foo", gold, max_chars=limit).rsplit("\n\n", 1)[0] + "\n"
+        assert 0 < len(blocks) <= limit
 
 
 def test_recall_excludesSupersededAndArchived(tmp_path):
@@ -93,16 +93,6 @@ def test_recall_partialQueryStillHitsTrigger(tmp_path):
     assert "Cache gotchas" in recall("clear cache", gold)
 
 
-def test_render_noPartialHeaderAndGreedy(tmp_path):
-    gold = tmp_path / "gold"
-    for i in range(12):
-        note(gold, f"info/n{i:02d}.md", f"Title number {i}", "Desc here. " + "z" * 200, category="info", triggers="[foo]")
-    out = recall("foo", gold, max_notes=12, max_chars=400)
-    assert len(out) <= 400
-    heads = [b.splitlines()[0] for b in out.split("\n\n")]
-    assert all(h.startswith("Title number") and h.endswith(".md)") for h in heads)
-
-
 def test_render_shortFirstNoteLeavesBudgetForSecond(tmp_path):
     from agent_memory.notes import Note, render
     a = Note("a.md", "A", "d.", "short", {})
@@ -112,6 +102,17 @@ def test_render_shortFirstNoteLeavesBudgetForSecond(tmp_path):
     assert out.count("\n\n") == 1
     assert "short" in out and out.rstrip().endswith("…")
     assert len(out) > 250
+
+
+def test_render_longFirstBodyDoesNotCrowdOutLaterHeads(tmp_path):
+    from agent_memory.notes import Note, render
+    long = Note("projects/a.md", "Alpha", "desc a.", "\n".join(f"body line number {i}" for i in range(100)), {})
+    rest = [Note(f"projects/{c}.md", c.upper(), "desc.", "one line", {}) for c in "bcde"]
+    out = render([long, *rest], 1500)
+    assert len(out) <= 1500
+    heads = [b.splitlines()[0] for b in out.split("\n\n")]
+    assert heads == [f"{n.title} - {n.description} ({n.rel})" for n in [long, *rest]]
+    assert "body line number 0" in out  # leftover budget still goes to bodies, rank order
 
 
 def test_recall_tiesNewestFirst(tmp_path):
@@ -130,3 +131,28 @@ def test_recall_noConfig_logsNothing(tmp_path):
     note(gold, "info/a.md", "A", category="info", triggers="[foo]")
     recall("foo", gold)
     assert not (tmp_path / ".state").exists()
+
+
+def test_recall_logRecordNamesCmdAndPage(tmp_path):
+    gold = tmp_path / "gold"
+    note(gold, "info/a.md", "A", category="info", triggers="[foo]")
+    (tmp_path / "config.toml").write_text("")
+    recall("foo", gold)
+    rec = json.loads((tmp_path / ".state" / "usage.jsonl").read_text().splitlines()[0])
+    assert rec["cmd"] == "recall" and rec["page"] == 1
+
+
+def test_recall_unwritableState_stillReturnsOutput(tmp_path):
+    gold = tmp_path / "gold"
+    note(gold, "info/a.md", "A", category="info", triggers="[foo]")
+    (tmp_path / "config.toml").write_text("")
+    (tmp_path / ".state").write_text("a file, not a folder")
+    assert "A" in recall("foo", gold)
+
+
+def test_recall_descriptionOnlyMatchRanksAboveBodyOnly(tmp_path):
+    gold = tmp_path / "gold"
+    note(gold, "info/body.md", "Alpha", "Mentions kubernetes in the body.", category="info")
+    note(gold, "info/desc.md", "Beta", "Nothing relevant.", category="info", description="Kubernetes upgrade steps")
+    out = recall("kubernetes", gold)
+    assert out.index("path: info/desc.md") < out.index("path: info/body.md")
