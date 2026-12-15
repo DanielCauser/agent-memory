@@ -141,3 +141,20 @@ def test_recall_noConfig_logsNothing(tmp_path):
     note(gold, "info/a.md", "A", category="info", triggers="[foo]")
     recall("foo", gold)
     assert not (tmp_path / ".state").exists()
+
+
+def test_recall_logRecordNamesCmdAndPage(tmp_path):
+    gold = tmp_path / "gold"
+    note(gold, "info/a.md", "A", category="info", triggers="[foo]")
+    (tmp_path / "config.toml").write_text("")
+    recall("foo", gold)
+    rec = json.loads((tmp_path / ".state" / "usage.jsonl").read_text().splitlines()[0])
+    assert rec["cmd"] == "recall" and rec["page"] == 1
+
+
+def test_recall_unwritableState_stillReturnsOutput(tmp_path):
+    gold = tmp_path / "gold"
+    note(gold, "info/a.md", "A", category="info", triggers="[foo]")
+    (tmp_path / "config.toml").write_text("")
+    (tmp_path / ".state").write_text("a file, not a folder")
+    assert "A" in recall("foo", gold)

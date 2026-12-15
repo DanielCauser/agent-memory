@@ -68,3 +68,23 @@ def test_show_refusesSymlinkIntoArchive(pkm_root, capsys):
     os.symlink(gold / "archive" / "old.md", gold / "info" / "link.md")
     rc, out, err = _show(pkm_root, "info/link.md", capsys=capsys)
     assert (rc, out) == (1, "") and "no such note" in err
+
+
+def test_show_logsCmdAndPath(pkm_root, capsys):
+    _note(pkm_root / "gold", "info/a.md")
+    (pkm_root / "config.toml").write_text("")
+    assert _show(pkm_root, "info/a.md", capsys=capsys)[0] == 0
+    rec = json.loads((pkm_root / ".state" / "usage.jsonl").read_text().splitlines()[0])
+    assert rec["cmd"] == "show" and rec["path"] == "info/a.md"
+
+
+def test_show_failure_logsNothing(pkm_root, capsys):
+    (pkm_root / "config.toml").write_text("")
+    assert _show(pkm_root, "info/none.md", capsys=capsys)[0] == 1
+    assert not (pkm_root / ".state" / "usage.jsonl").exists()
+
+
+def test_show_noConfig_writesNoLog(pkm_root, capsys):
+    _note(pkm_root / "gold", "info/a.md")
+    assert _show(pkm_root, "info/a.md", capsys=capsys)[0] == 0
+    assert not (pkm_root / ".state").exists()

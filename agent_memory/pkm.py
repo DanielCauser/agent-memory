@@ -133,6 +133,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"no such note: {args.path}", file=sys.stderr)
             return 1
         sys.stdout.write(text)
+        from agent_memory.notes import log_usage
+        log_usage(gold.parent, cmd="show", cwd=os.getcwd(), path=args.path)
     elif args.cmd == "context":
         if os.environ.get("PKM_BATCH") == "1":
             return 0

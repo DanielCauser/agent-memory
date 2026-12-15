@@ -46,5 +46,5 @@ def rank(query: str, gold: Path, personal: bool = False) -> list[tuple[float, No
 
 def recall(query: str, gold: Path, personal: bool = False, max_notes: int = 5, max_chars: int = 1500) -> str:
     hits = [n for _, n in rank(query, gold, personal)[:max_notes]]
-    log_usage(gold.parent, cwd=os.getcwd(), query=query, notes=[n.rel for n in hits])
+    log_usage(gold.parent, cmd="recall", page=1, cwd=os.getcwd(), query=query, notes=[n.rel for n in hits])
     return render(hits, max_chars)

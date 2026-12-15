@@ -142,3 +142,14 @@ def test_context_okfProjectNotes_stableActive_deprecatedHidden(tmp_path):
     note(gold, "projects/q.md", "Gone", "Old.", type="Project", status="deprecated", tags="[my-repo]")
     out = context(Path("/x/my-repo"), gold)
     assert "Live" in out and "Gone" not in out
+
+
+def test_context_logRecordNamesCmd(tmp_path):
+    gold = tmp_path / "gold"
+    note(gold, "info/a.md", "A", category="info", applies_to="[demo]")
+    (tmp_path / "config.toml").write_text("")
+    proj = tmp_path / "home" / "demo"
+    proj.mkdir(parents=True)
+    context(proj, gold, home=tmp_path / "home")
+    rec = json.loads((tmp_path / ".state" / "usage.jsonl").read_text().splitlines()[0])
+    assert rec["cmd"] == "context"
