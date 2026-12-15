@@ -114,6 +114,17 @@ def test_render_shortFirstNoteLeavesBudgetForSecond(tmp_path):
     assert len(out) > 250
 
 
+def test_render_longFirstBodyDoesNotCrowdOutLaterHeads(tmp_path):
+    from agent_memory.notes import Note, render
+    long = Note("projects/a.md", "Alpha", "desc a.", "\n".join(f"body line number {i}" for i in range(100)), {})
+    rest = [Note(f"projects/{c}.md", c.upper(), "desc.", "one line", {}) for c in "bcde"]
+    out = render([long, *rest], 1500)
+    assert len(out) <= 1500
+    heads = [b.splitlines()[0] for b in out.split("\n\n")]
+    assert heads == [f"{n.title} - {n.description} ({n.rel})" for n in [long, *rest]]
+    assert "body line number 0" in out  # leftover budget still goes to bodies, rank order
+
+
 def test_recall_tiesNewestFirst(tmp_path):
     gold = tmp_path / "gold"
     note(gold, "info/a.md", "Aaa old", category="info", triggers="[foo]", updated="2026-08-01")
